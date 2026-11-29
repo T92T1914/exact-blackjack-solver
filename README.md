@@ -542,7 +542,11 @@ itself:
 * Exact vs. published. All 45 stand/hit/double cells of the published
   marginal hand table are held to 0.0001, the tables print four decimals, and
   the composition dependent whole game estimate is pinned at −0.4029%, 3e-06 from the
-  published −0.4026%.
+  published −0.4026%. The −0.4029% takes the highest valued action for the cards
+  held. The −0.4044% in the worked decision instead follows the chart in
+  `bj/strategy.py`, with its two composition exceptions, through each hand, so
+  it is lower. Both inherit the split approximations, and `tests/test_ev.py`
+  pins both.
 * Binary64 vs. exact fractions. A separate test reference recomputes those 45
   cells and every action of the bounded example requests with Python
   fractions. The largest difference from the floating point values is
