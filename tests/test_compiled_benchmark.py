@@ -90,6 +90,18 @@ def _short_run(data):
     data['settings']['processes'] = 2
 
 
+def _short_minimum_time(data):
+    data['settings']['min_time_seconds'] = 0.0
+
+
+def _extra_setting(data):
+    data['settings']['path'] = 'example'
+
+
+def _extra_sample_field(data):
+    _first_sample(data)['hostname'] = 'example'
+
+
 def _other_resamples(data):
     data['interval']['resamples'] = 100
 
@@ -101,7 +113,8 @@ def _short_revision(data):
 @pytest.mark.parametrize('change', [
     _slower_sample, _lost_process, _negative_time, _lost_sample_set, _edited_ratio,
     _edited_interval, _wrong_python_value, _wrong_core_value, _other_request,
-    _extra_machine_field, _short_run, _other_resamples, _short_revision,
+    _extra_machine_field, _short_run, _short_minimum_time, _extra_setting, _extra_sample_field,
+    _other_resamples, _short_revision,
 ], ids=lambda change: change.__name__.strip('_'))
 def test_check_mode_notices_a_changed_file(saved, change):
     data = copy.deepcopy(saved)

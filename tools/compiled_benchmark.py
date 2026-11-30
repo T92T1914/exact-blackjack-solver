@@ -23,13 +23,16 @@ process means. It keeps no host name and no path. The numbers describe one
 machine in one session and nothing wider.
 
     python -m pip install -r requirements-bench.txt ./compiled_core
-    python tools/compiled_benchmark.py --results docs/compiled-benchmark-results.json
+    python tools/compiled_benchmark.py --results timings.json
     python tools/compiled_benchmark.py --check
 
-The run refuses a dirty checkout and an existing results path. The check needs
-neither pyperf nor the core. It recomputes every summary from the saved samples
-and every saved value from the Python reference, and with the core installed it
-compares the core with the saved values too.
+Build the core again from the checkout before every run. The results name the
+checkout's revision, and nothing here can tell whether the installed binary
+came from it. The run refuses a dirty checkout and an existing results path, so
+a new run goes to a new file. The check needs neither pyperf nor the core. It
+recomputes every summary from the saved samples and every saved value from the
+Python reference, and with the core installed it compares the core with the
+saved values too.
 """
 from __future__ import annotations
 
@@ -62,6 +65,8 @@ STATES = ('cold', 'warm')
 PROCESSES = 20
 VALUES = 3
 WARMUPS = 1
+#: pyperf raises the loop count until one value takes at least this long.
+MIN_TIME = 0.1
 
 RESAMPLES = 10_000
 SEED = 20261129
@@ -77,13 +82,15 @@ REQUESTS = {
     'soft 18 against 9': ('9', ('A', '7')),
 }
 
+SETTINGS_KEYS = ('processes', 'values', 'warmups', 'min_time_seconds')
+SAMPLE_KEYS = ('loops', 'processes')
 MACHINE_KEYS = ('cpu_model_name', 'cpu_count', 'platform')
 SOFTWARE_KEYS = ('python_version', 'python_implementation', 'compiler', 'nanobind',
                  'scikit_build_core', 'pyperf', 'numpy')
 
 
 def describe(name: str) -> dict:
-    """The request as saved: everything needed to repeat the call."""
+    """The request as saved. Every one uses the default rules, after the peek."""
     up, cards = REQUESTS[name]
     entry = {'name': name, 'kind': 'dealer' if cards is None else 'hand', 'up': up,
              'decks': DECKS}
@@ -214,8 +221,10 @@ def check(data: dict) -> list[str]:
         if set(data[key]) != set(allowed):
             problems.append(f'{key} must hold exactly {allowed}')
     settings = data['settings']
-    if (settings.get('processes', 0) < PROCESSES or settings.get('values', 0) < VALUES
-            or settings.get('warmups', 0) < WARMUPS):
+    if set(settings) != set(SETTINGS_KEYS):
+        return problems + [f'settings must hold exactly {SETTINGS_KEYS}']
+    if (settings['processes'] < PROCESSES or settings['values'] < VALUES
+            or settings['warmups'] < WARMUPS or settings['min_time_seconds'] < MIN_TIME):
         problems.append('the settings ask for less than this script runs')
     if data['interval'] != interval_settings():
         problems.append('the interval settings differ from this script')
@@ -244,10 +253,12 @@ def check(data: dict) -> list[str]:
     if set(samples) != wanted:
         return problems + [f'the sample set differs: {sorted(set(samples) ^ wanted)}']
     for key, sample in samples.items():
+        if set(sample) != set(SAMPLE_KEYS):
+            return problems + [f'{key}: a sample set must hold exactly {SAMPLE_KEYS}']
         runs = sample['processes']
-        if len(runs) != settings.get('processes') or sample.get('loops', 0) < 1:
+        if len(runs) != settings['processes'] or sample['loops'] < 1:
             problems.append(f'{key}: {len(runs)} processes or no loop count')
-        if any(len(run) != settings.get('values') for run in runs):
+        if any(len(run) != settings['values'] for run in runs):
             problems.append(f'{key}: a process has the wrong number of values')
         if not all(isinstance(v, float) and math.isfinite(v) and v > 0
                    for run in runs for v in run):
@@ -296,7 +307,7 @@ def cpu_model() -> str:
     return platform.processor() or 'not reported'
 
 
-def collect(benchmarks: dict, args, revision: str, saved_values: dict) -> dict:
+def collect(benchmarks: dict, args, revision: str, saved_values: dict, build: dict) -> dict:
     """The results file from the pyperf benchmarks, keeping only listed metadata."""
     samples = {}
     seen: dict = {}
@@ -316,7 +327,7 @@ def collect(benchmarks: dict, args, revision: str, saved_values: dict) -> dict:
         'python_implementation': seen.get('python_implementation', unknown),
         'pyperf': metadata.version('pyperf'),
         'numpy': metadata.version('numpy'),
-        **core_build(),
+        **build,
     }
     return {
         'schema': SCHEMA,
@@ -347,11 +358,14 @@ def run_benchmarks(argv: list[str]) -> int:
         raise SystemExit('the compiled core is not installed')
 
     if not args.worker:
-        if args.results is None or args.results.exists():
-            raise SystemExit('--results must name a path that does not exist yet')
-        if args.processes < PROCESSES or args.values < VALUES or args.warmups < WARMUPS:
-            raise SystemExit(f'use at least {PROCESSES} processes, {VALUES} values and '
-                             f'{WARMUPS} warmup')
+        if args.results is None or args.results.exists() or not args.results.parent.is_dir():
+            raise SystemExit('--results must name a new file in a directory that exists')
+        if (args.processes < PROCESSES or args.values < VALUES or args.warmups < WARMUPS
+                or args.min_time < MIN_TIME):
+            raise SystemExit(f'use at least {PROCESSES} processes, {VALUES} values, '
+                             f'{WARMUPS} warmup and a minimum time of {MIN_TIME} s')
+        # Read before timing, so a core this script will not time fails at once.
+        build = core_build()
         if git('status', '--porcelain'):
             raise SystemExit('commit the source first, the results name one revision')
         revision = git('rev-parse', 'HEAD')
@@ -371,7 +385,7 @@ def run_benchmarks(argv: list[str]) -> int:
         return 0
     if git('rev-parse', 'HEAD') != revision or git('status', '--porcelain'):
         raise SystemExit('the checkout changed during the run, so nothing was saved')
-    data = collect(benchmarks, args, revision, saved_values)
+    data = collect(benchmarks, args, revision, saved_values, build)
     args.results.write_text(json.dumps(data, indent=1) + '\n', encoding='utf-8', newline='\n')
     problems = check(data)
     for problem in problems:
