@@ -92,5 +92,13 @@ def composition_index(up: CardLike, shoe: Shoe, removed: Iterable[int]) -> int:
     `removed` counts those cards in the order A, 2 to 9, T, hole card included.
     Raises ValueError for a multiset the index does not admit.
     """
-    return _core().composition_index(RANK_INDEX[normalize(up)], _counts(shoe),
-                                     normalize_shoe(removed))
+    core = _core()
+    up_index = RANK_INDEX[normalize(up)]
+    counts = _counts(shoe)
+    try:
+        cards = normalize_shoe(removed)
+    except ValueError:
+        raise ValueError('removed must contain ten nonnegative integer counts') from None
+    if any(count > MAX_CARDS for count in cards):
+        raise ValueError('the composition index does not admit these removed cards')
+    return core.composition_index(up_index, counts, cards)

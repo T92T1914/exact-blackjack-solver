@@ -77,6 +77,15 @@ def player_removals(shoe):
                 continue
 
 
+def player_draws(shoe):
+    """The shoe as it stands, then minus each one or two cards a player can draw."""
+    yield shoe
+    for a in range(10):
+        if shoe[a]:
+            yield remove_cards(shoe, (a,))
+    yield from list(player_removals(shoe))[1:]
+
+
 def compare(up, shoe, s17, peek):
     """The largest gap from the reference, or None when both refuse alike."""
     expected = python_route(up, shoe, s17, peek)
@@ -119,14 +128,15 @@ def _exact_distribution(table, up, shoe, peek):
 @needs_core
 @pytest.mark.parametrize('name', list(named.SHOES))
 def test_named_small_shoes_match_the_reference_and_exact_fractions(name):
+    # As in tools/rational_named_shoes.py, the counts are the unseen cards
+    # against every upcard, the hole card included. A player who hits or
+    # doubles leaves the dealer one or two cards fewer, so those shoes count too.
     counts = named.SHOES[name]
     compared = refused = 0
     for s17, peek in RULES:
         table = exact._Dealer(stand_soft_17=s17)
         for up in range(10):
-            if not counts[up]:
-                continue
-            for shoe in player_removals(remove_cards(counts, (up,))):
+            for shoe in player_draws(counts):
                 gap = compare(up, shoe, s17, peek)
                 fractions = _exact_distribution(table, up, shoe, peek)
                 if gap is None:
@@ -141,6 +151,8 @@ def test_named_small_shoes_match_the_reference_and_exact_fractions(name):
                 assert worst <= EXACT_BOUND, (name, up, shoe, s17, peek, float(worst))
                 compared += 1
     assert compared > 0
+    # Each shoe and its one and two card draws, against ten upcards and four rules.
+    assert compared + refused == 40 * len(list(player_draws(counts)))
 
 
 @needs_core
@@ -222,6 +234,10 @@ def test_the_index_refuses_cards_the_dealer_could_not_have_drawn():
     with pytest.raises(ValueError, match='does not admit'):
         compiled_core.composition_index('T', (1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
                                         (2, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    with pytest.raises(ValueError, match='does not admit'):
+        compiled_core.composition_index('T', shoe, (2 ** 63,) + (0,) * 9)
+    with pytest.raises(ValueError, match='removed must contain'):
+        compiled_core.composition_index('T', shoe, (-1,) + (0,) * 9)
 
 
 @needs_core

@@ -1,6 +1,6 @@
 // The dealer's outcome distribution over a flat table indexed by composition.
 //
-// This restates `_resolve` and `_distribution` from bj/dealer.py in C++. The
+// This restates `_resolve_body` and `_distribution_body` from bj/dealer.py. The
 // Python module stays the reference and the default route. The arithmetic here
 // follows it step by step: the same rank order, the same draw probabilities
 // `count / cards left`, and the same accumulation order, so the two agree to
