@@ -43,19 +43,23 @@ using Distribution = std::array<double, kOutcomes>;
 // Hard value of a rank index: the ace counts 1, a ten counts 10.
 constexpr int hard_value(int rank) { return rank + 1; }
 
+// Hard points the dealer's drawn cards may use: 16 minus the upcard's.
+int dealer_budget(int up);
+
 // A minimal perfect index for removal multisets.
 //
-// The multisets admitted for one upcard and one starting shoe are the count
+// The multisets admitted for one budget and one starting shoe are the count
 // vectors r with 0 <= r[i] <= shoe[i] and sum of hard_value(i) * r[i] at most
 // the budget. ways_[i][b] counts the admitted choices for ranks i to 9 with b
 // hard points left. The index of r is its position in lexicographic order over
 // (r[A], r[2], ..., r[T]), which is the sum, rank by rank, of the choices that
-// take fewer cards of that rank and match r on every earlier rank.
+// take fewer cards of that rank and match r on every earlier rank. A negative
+// budget admits nothing.
 class CompositionIndex {
  public:
-  CompositionIndex(int up, const Counts& shoe);
+  CompositionIndex(int budget, const Counts& shoe);
 
-  // Hard points the removed cards may use: 16 minus the upcard's hard value.
+  // Hard points the removed cards may use.
   int budget() const { return budget_; }
 
   // How many multisets are admitted, which is the length of the flat table.
@@ -79,5 +83,13 @@ class CompositionIndex {
 // and has no natural, so the last entry is 0. Throws std::invalid_argument
 // where bj.dealer raises ValueError, with the same message.
 Distribution dealer_distribution(int up, const Counts& shoe, bool s17, bool peek_resolved);
+
+// Argument checks shared by every entry point. Each throws
+// std::invalid_argument with the message bj gives for the same input.
+void check_up(int up);
+std::int64_t check_shoe(const Counts& shoe);
+
+// The rank names of bj.core.RANKS, for messages.
+char rank_name(int rank);
 
 }  // namespace bjcore

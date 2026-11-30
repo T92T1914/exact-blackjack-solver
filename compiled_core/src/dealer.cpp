@@ -20,6 +20,12 @@ DrawOutcome stand_on(int total) {
   return outcome;
 }
 
+}  // namespace
+
+char rank_name(int rank) { return kRankNames[rank]; }
+
+int dealer_budget(int up) { return kLastDrawingHardTotal - hard_value(up); }
+
 void check_up(int up) {
   if (up < 0 || up >= kRanks) {
     throw std::invalid_argument("upcard index must be 0 to 9, in the order A, 2 to 9, T");
@@ -43,6 +49,8 @@ std::int64_t check_shoe(const Counts& shoe) {
   return left;
 }
 
+namespace {
+
 // One dealer problem: one upcard, one starting shoe and one soft 17 rule.
 // It owns the flat table, so nothing is shared between calls.
 class Solver {
@@ -53,7 +61,7 @@ class Solver {
         shoe_(shoe),
         removed_{},
         left_(check_shoe(shoe)),
-        index_(up, shoe),
+        index_(dealer_budget(up), shoe),
         table_(index_.size()),
         filled_(index_.size(), 0) {}
 
@@ -69,7 +77,7 @@ class Solver {
       if (denominator <= 0) {
         throw std::invalid_argument(
             std::string("after the peek there is no possible hole card for upcard ") +
-            kRankNames[up_]);
+            rank_name(up_));
       }
     }
 
@@ -169,11 +177,12 @@ class Solver {
 
 }  // namespace
 
-CompositionIndex::CompositionIndex(int up, const Counts& shoe)
-    : budget_(0), limit_{}, size_(0) {
-  check_up(up);
+CompositionIndex::CompositionIndex(int budget, const Counts& shoe)
+    : budget_(budget), limit_{}, size_(0) {
   check_shoe(shoe);
-  budget_ = kLastDrawingHardTotal - hard_value(up);
+  if (budget_ < 0) {
+    return;  // nothing fits, so the table is empty
+  }
   for (int rank = 0; rank < kRanks; ++rank) {
     limit_[rank] = std::min<std::int64_t>(shoe[rank], budget_ / hard_value(rank));
   }
@@ -193,6 +202,9 @@ CompositionIndex::CompositionIndex(int up, const Counts& shoe)
 }
 
 bool CompositionIndex::admits(const Counts& removed) const {
+  if (budget_ < 0) {
+    return false;
+  }
   std::int64_t points = 0;
   for (int rank = 0; rank < kRanks; ++rank) {
     if (removed[rank] < 0 || removed[rank] > limit_[rank]) {
@@ -204,6 +216,9 @@ bool CompositionIndex::admits(const Counts& removed) const {
 }
 
 std::size_t CompositionIndex::index(const Counts& removed) const {
+  if (budget_ < 0) {
+    throw std::logic_error("a removal multiset outside the composition index");
+  }
   std::uint64_t slot = 0;
   std::int64_t points = budget_;
   for (int rank = 0; rank < kRanks; ++rank) {

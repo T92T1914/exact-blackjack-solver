@@ -14,7 +14,8 @@ find_package(Python 3.11
   OPTIONAL_COMPONENTS Development.SABIModule)
 find_package(nanobind CONFIG REQUIRED)
 
-nanobind_add_module(_bj_compiled_core STABLE_ABI src/module.cpp src/dealer.cpp)
+nanobind_add_module(_bj_compiled_core STABLE_ABI
+  src/module.cpp src/dealer.cpp src/player.cpp)
 target_compile_features(_bj_compiled_core PRIVATE cxx_std_17)
 
 # The agreement tests expect the same rounding as Python's floats, one
