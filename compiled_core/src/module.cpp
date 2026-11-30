@@ -11,12 +11,34 @@
 
 namespace nb = nanobind;
 
+#define BJ_TEXT_(value) #value
+#define BJ_TEXT(value) BJ_TEXT_(value)
+// Clang comes first because clang-cl defines _MSC_VER too.
+#if defined(__clang__)
+#define BJ_COMPILER "Clang " __clang_version__
+#elif defined(_MSC_VER)
+#define BJ_COMPILER "MSVC " BJ_TEXT(_MSC_FULL_VER)
+#elif defined(__GNUC__)
+#define BJ_COMPILER "GCC " __VERSION__
+#else
+#define BJ_COMPILER "unknown"
+#endif
+
 NB_MODULE(_bj_compiled_core, m) {
   m.doc() =
       "Optional C++ core of exact-blackjack-solver. The pure Python route in bj "
       "is the default and the reference, and the tests compare this module with it.";
 
   m.attr("MAX_CARDS") = bjcore::kMaxCards;
+  // What this binary was built with, so a timing can name it.
+  m.attr("COMPILER") = BJ_COMPILER;
+  m.attr("NANOBIND_VERSION") =
+      BJ_TEXT(NB_VERSION_MAJOR) "." BJ_TEXT(NB_VERSION_MINOR) "." BJ_TEXT(NB_VERSION_PATCH);
+#ifdef NDEBUG
+  m.attr("ASSERTS_ENABLED") = false;
+#else
+  m.attr("ASSERTS_ENABLED") = true;
+#endif
 
   m.def(
       "dealer_distribution",
