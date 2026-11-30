@@ -1,0 +1,83 @@
+// The dealer's outcome distribution over a flat table indexed by composition.
+//
+// This restates `_resolve` and `_distribution` from bj/dealer.py in C++. The
+// Python module stays the reference and the default route. The arithmetic here
+// follows it step by step: the same rank order, the same draw probabilities
+// `count / cards left`, and the same accumulation order, so the two agree to
+// rounding and usually bit for bit.
+//
+// The difference is the memo. Python keys its cache on the whole shoe tuple.
+// Here one call fixes the upcard and the starting shoe, so every state the
+// dealer can reach is that shoe minus a multiset of removed cards, and the
+// removed multiset alone fixes the dealer's total and softness. Every state
+// that still has to draw has a hard total of at most 16, so the removed cards
+// have a hard value of at most 16 minus the upcard's. CompositionIndex counts
+// those multisets and maps each one to a unique slot in a flat array, with no
+// hashing and no gaps.
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace bjcore {
+
+constexpr int kRanks = 10;  // A, 2 to 9, T, the order of bj.core.RANKS
+constexpr int kAce = 0;
+constexpr int kTen = 9;
+
+// Outcome order of bj.dealer.OUTCOMES: 17, 18, 19, 20, 21, bust, natural.
+constexpr int kOutcomes = 7;
+// A natural is settled by the first two cards, so the draw loop has six.
+constexpr int kDrawOutcomes = 6;
+
+// The core refuses shoes larger than this, so every count and every total
+// converts to a double exactly.
+constexpr std::int64_t kMaxCards = 2147483647;
+
+using Counts = std::array<std::int64_t, kRanks>;
+using DrawOutcome = std::array<double, kDrawOutcomes>;
+using Distribution = std::array<double, kOutcomes>;
+
+// Hard value of a rank index: the ace counts 1, a ten counts 10.
+constexpr int hard_value(int rank) { return rank + 1; }
+
+// A minimal perfect index for removal multisets.
+//
+// The multisets admitted for one upcard and one starting shoe are the count
+// vectors r with 0 <= r[i] <= shoe[i] and sum of hard_value(i) * r[i] at most
+// the budget. ways_[i][b] counts the admitted choices for ranks i to 9 with b
+// hard points left. The index of r is its position in lexicographic order over
+// (r[A], r[2], ..., r[T]), which is the sum, rank by rank, of the choices that
+// take fewer cards of that rank and match r on every earlier rank.
+class CompositionIndex {
+ public:
+  CompositionIndex(int up, const Counts& shoe);
+
+  // Hard points the removed cards may use: 16 minus the upcard's hard value.
+  int budget() const { return budget_; }
+
+  // How many multisets are admitted, which is the length of the flat table.
+  std::size_t size() const { return size_; }
+
+  // True when r is a count vector the index admits.
+  bool admits(const Counts& removed) const;
+
+  // The slot of an admitted multiset, in 0 to size() - 1.
+  std::size_t index(const Counts& removed) const;
+
+ private:
+  int budget_;
+  Counts limit_;
+  std::size_t size_;
+  std::array<std::vector<std::uint64_t>, kRanks + 1> ways_;
+};
+
+// The dealer's final distribution for one upcard and one shoe that excludes
+// the upcard and the player's cards. With peek_resolved the dealer has peeked
+// and has no natural, so the last entry is 0. Throws std::invalid_argument
+// where bj.dealer raises ValueError, with the same message.
+Distribution dealer_distribution(int up, const Counts& shoe, bool s17, bool peek_resolved);
+
+}  // namespace bjcore

@@ -1,0 +1,48 @@
+// Python binding for the compiled core. bj/compiled_core.py is the only caller
+// the package has. It normalizes the upcard and the shoe first, the same way
+// bj.dealer does, and passes rank indices and counts in the order A, 2 to 9, T.
+#include <nanobind/nanobind.h>
+#include <nanobind/stl/array.h>
+
+#include <stdexcept>
+
+#include "dealer.hpp"
+
+namespace nb = nanobind;
+
+NB_MODULE(_bj_compiled_core, m) {
+  m.doc() =
+      "Optional C++ core of exact-blackjack-solver. The pure Python route in bj "
+      "is the default and the reference, and the tests compare this module with it.";
+
+  m.attr("MAX_CARDS") = bjcore::kMaxCards;
+
+  m.def(
+      "dealer_distribution",
+      [](int up, const bjcore::Counts& shoe, bool s17, bool peek_resolved) {
+        const bjcore::Distribution d = bjcore::dealer_distribution(up, shoe, s17, peek_resolved);
+        return nb::make_tuple(d[0], d[1], d[2], d[3], d[4], d[5], d[6]);
+      },
+      nb::arg("up"), nb::arg("shoe"), nb::arg("s17"), nb::arg("peek_resolved"),
+      "Dealer outcome probabilities for 17, 18, 19, 20, 21, bust and natural.");
+
+  m.def(
+      "composition_table_size",
+      [](int up, const bjcore::Counts& shoe) {
+        return bjcore::CompositionIndex(up, shoe).size();
+      },
+      nb::arg("up"), nb::arg("shoe"),
+      "How many slots the flat dealer table has for this upcard and shoe.");
+
+  m.def(
+      "composition_index",
+      [](int up, const bjcore::Counts& shoe, const bjcore::Counts& removed) {
+        const bjcore::CompositionIndex index(up, shoe);
+        if (!index.admits(removed)) {
+          throw std::invalid_argument("the composition index does not admit these removed cards");
+        }
+        return index.index(removed);
+      },
+      nb::arg("up"), nb::arg("shoe"), nb::arg("removed"),
+      "The slot of one multiset of removed cards in the flat dealer table.");
+}
