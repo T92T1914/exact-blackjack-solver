@@ -9,7 +9,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "exact-blackjack-solver-compiled-core"
 version = "0.1.0"
-description = "Optional C++ dealer distribution for exact-blackjack-solver, checked against its Python reference."
+description = "Optional C++ dealer distribution and stand, hit and double values for exact-blackjack-solver, checked against its Python reference."
 requires-python = ">=3.11"
 authors = [{ name = "Trinidy Farris" }]
 

@@ -230,7 +230,23 @@ def test_a_refusal_leaves_the_hand_object_as_it_was():
     assert checked > 20
 
 
-def test_the_core_refuses_a_total_no_hand_can_hold():
+@pytest.mark.parametrize(('total', 'soft'), [(21, False), (21, True), (20, False), (2, False)])
+def test_starting_totals_at_the_edges_match_bj_ev(total, soft):
+    """Hard 21 leaves the hit table empty, since its budget is negative."""
+    for up in range(10):
+        shoe = remove_cards(fresh_shoe(6), (up,))
+        for s17 in (True, False):
+            assert_same(python_values(total, soft, RANKS[up], shoe, s17),
+                        core_values(total, soft, RANKS[up], shoe, s17),
+                        f'{total} soft={soft} v {RANKS[up]}')
+    values = compiled_core._player(total, soft, '5', fresh_shoe(6), STANDARD)
+    hard = total - 10 if soft else total
+    # Only a hand above a hard 20 has no later hand that may still hit.
+    assert (values.hit_table_size == 0) == (hard > 20)
+    assert values.stand_table_size > 0
+
+
+def test_the_core_refuses_a_total_outside_its_domain():
     shoe = fresh_shoe(6)
     for total, soft in ((1, False), (22, False), (11, True), (22, True)):
         with pytest.raises(ValueError, match='total must be 2 to 21'):

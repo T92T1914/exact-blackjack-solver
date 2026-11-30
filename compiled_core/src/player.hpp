@@ -26,7 +26,7 @@ class PlayerValues {
  public:
   // `total` and `soft` describe the hand as bj.ev does: the best total, and
   // whether an ace still counts 11. Throws std::invalid_argument for a total
-  // no hand can hold.
+  // outside 2 to 21, or below 12 when soft.
   PlayerValues(int up, const Counts& shoe, bool s17, int total, bool soft);
 
   double stand();

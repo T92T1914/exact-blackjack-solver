@@ -6,9 +6,11 @@ Python whether or not the core is installed. This module is how a test or a
 benchmark reaches the compiled core, with the same arguments, the same
 validation and the same return values as the Python functions it restates:
 `bj.dealer.dealer_distribution`, and `_stand_ev`, `_hit_ev` and `_double_ev`
-in `bj.ev`. `derive_table` derives the chart the way `bj.ev.derive_table` does,
-with stand, hit and double from the core and every split value still from
-Python, because no split route is in the core.
+in `bj.ev`, for hands whose total is 2 to 21, and 12 to 21 when soft. The
+core refuses any other total, where Python still returns a number, and a
+stand above 21 is worth -1 on both routes. `derive_table` derives the chart
+the way `bj.ev.derive_table` does, with stand, hit and double from the core
+and every split value still from Python, because no split route is in the core.
 
 The core lives in `compiled_core/` at the top of the repository and builds
 with scikit-build-core and nanobind:
