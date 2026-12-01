@@ -10,6 +10,11 @@ reports is `bj.__version__`.
 ### Added
 * `pyproject.toml`: `pip install -e .` installs the package and a `bj-advise`
   command. The pytest and ruff configuration live there too.
+* An optional C++ core in `compiled_core/` for the dealer distribution and the
+  stand, hit and double values, reached through `bj/compiled_core.py`, with
+  tests against the Python route, a CI job on Linux and Windows,
+  `tools/compiled_benchmark.py` with one saved run, and
+  `docs/compiled-core.md` (#85, #86, #87).
 * `bj/cli.py`: the command line, with `--table` (the basic strategy chart the
   solver derives, as Markdown), `--decks`, `--h17` and `--no-das`.
 * `bj/chart.py`: renders a chart as Markdown and parses one back, so the chart

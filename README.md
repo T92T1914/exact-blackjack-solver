@@ -461,6 +461,12 @@ dispatches by the original recorded model, and `calculation.py` and
 `supervised_replay.py` share the existing disposable worker owner. The browser
 inspector admits and displays saved files without invoking numerical code.
 
+An optional [compiled core](docs/compiled-core.md) in C++ covers the dealer
+distribution and the stand, hit and double values, not splits, and is tested
+against the Python route within 1e-12. In one saved run on one desktop, Python
+took 32 to 80 times as long as the core on six cold requests, and the core took
+longer than Python on all six once Python's memo tables were filled.
+
 ## The chart the solver derives
 
 `python demo.py --table` prices all 350 cells of a printed basic strategy chart
