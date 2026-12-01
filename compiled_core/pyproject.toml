@@ -3,7 +3,7 @@
 # with `python -m pip install ./compiled_core`. Its version follows the
 # package's, and tests/test_compiled_core.py checks that the two agree.
 [build-system]
-requires = ["scikit-build-core>=0.10", "nanobind>=2.0"]
+requires = ["scikit-build-core>=0.11", "nanobind>=2.0"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -11,6 +11,7 @@ name = "exact-blackjack-solver-compiled-core"
 version = "0.1.0"
 description = "Optional C++ dealer distribution and stand, hit and double values for exact-blackjack-solver, checked against its Python reference."
 requires-python = ">=3.11"
+license = "MIT"
 authors = [{ name = "Trinidy Farris" }]
 
 [tool.scikit-build]
