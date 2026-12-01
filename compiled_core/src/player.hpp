@@ -11,11 +11,19 @@
 // hands that have not bust, whose hard total is at most 21. Each stand value
 // asks dealer_distribution for the shoe that hand leaves.
 //
+// Every table entry is written once, when its value is complete, and every
+// drawn card goes back on the way out, a refusal included, so the object can
+// answer later calls for the same hand from what it holds. kept.hpp keeps a
+// bounded number of them between calls. The dealer problems behind the stand
+// values are not kept: each one is made, used and dropped inside the call.
+//
 // Splits are not here. Their values come from the Python routes.
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "dealer.hpp"
@@ -37,6 +45,9 @@ class PlayerValues {
   std::size_t hit_table_size() const { return hit_index_.size(); }
   std::size_t stand_table_size() const { return stand_index_.size(); }
 
+  // Bytes the object holds, counted from the capacities of its tables.
+  std::size_t held_bytes() const;
+
  private:
   class Draw;
 
@@ -46,6 +57,7 @@ class PlayerValues {
   double stand_here();
   double hit_from(int hard, bool ace);
   double hit_memo(int hard, bool ace);
+  double double_from_root();
 
   int up_;
   bool s17_;
@@ -60,6 +72,10 @@ class PlayerValues {
   std::vector<unsigned char> hit_filled_;
   std::vector<double> stand_table_;
   std::vector<unsigned char> stand_filled_;
+  // The starting hand's hit and double values, once each is complete. Its
+  // stand value already has a slot in the stand table.
+  std::optional<double> hit_root_;
+  std::optional<double> double_root_;
 };
 
 }  // namespace bjcore

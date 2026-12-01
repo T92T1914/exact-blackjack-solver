@@ -49,133 +49,141 @@ std::int64_t check_shoe(const Counts& shoe) {
   return left;
 }
 
-namespace {
-
-// One dealer problem: one upcard, one starting shoe and one soft 17 rule.
-// It owns the flat table, so nothing is shared between calls.
-class Solver {
+// Takes one card from the shoe into the dealer's hand and puts it back when it
+// goes out of scope, so a refusal deep in the recursion leaves the problem as
+// it found it.
+class DealerProblem::Draw {
  public:
-  Solver(int up, const Counts& shoe, bool s17)
-      : up_(up),
-        s17_(s17),
-        shoe_(shoe),
-        removed_{},
-        left_(check_shoe(shoe)),
-        index_(dealer_budget(up), shoe),
-        table_(index_.size()),
-        filled_(index_.size(), 0) {}
-
-  Distribution distribution(bool peek_resolved) {
-    if (left_ == 0) {
-      throw std::invalid_argument("empty shoe: the dealer has no hole card to draw");
-    }
-    // Only an ace or a ten up can make a natural, each with one hole rank.
-    const int natural_hole = up_ == kAce ? kTen : (up_ == kTen ? kAce : -1);
-    std::int64_t denominator = left_;
-    if (peek_resolved && natural_hole >= 0) {
-      denominator = left_ - shoe_[natural_hole];
-      if (denominator <= 0) {
-        throw std::invalid_argument(
-            std::string("after the peek there is no possible hole card for upcard ") +
-            rank_name(up_));
-      }
-    }
-
-    const double n = static_cast<double>(left_);
-    const double d = static_cast<double>(denominator);
-    Distribution acc{};
-    for (int rank = 0; rank < kRanks; ++rank) {
-      const std::int64_t count = shoe_[rank];
-      if (count == 0) {
-        continue;
-      }
-      if (rank == natural_hole) {
-        if (!peek_resolved) {
-          acc[kOutcomes - 1] += static_cast<double>(count) / n;
-        }
-        continue;
-      }
-      const double p = static_cast<double>(count) / d;
-      take(rank);
-      const DrawOutcome sub =
-          resolve(hard_value(up_) + hard_value(rank), up_ == kAce || rank == kAce);
-      put_back(rank);
-      for (int k = 0; k < kDrawOutcomes; ++k) {
-        acc[k] += p * sub[k];
-      }
-    }
-    return acc;
+  Draw(DealerProblem& problem, int rank) : problem_(problem), rank_(rank) {
+    --problem_.shoe_[rank_];
+    ++problem_.removed_[rank_];
+    --problem_.left_;
   }
+  ~Draw() {
+    ++problem_.shoe_[rank_];
+    --problem_.removed_[rank_];
+    ++problem_.left_;
+  }
+  Draw(const Draw&) = delete;
+  Draw& operator=(const Draw&) = delete;
 
  private:
-  // The hand is the upcard plus removed_, summarised by its hard total and
-  // whether it holds an ace. At most one ace can count 11.
-  DrawOutcome resolve(int hard, bool has_ace) {
-    const bool soft = has_ace && hard + 10 <= 21;
-    const int total = soft ? hard + 10 : hard;
-    if (total > 21) {
-      return kBust;
-    }
-    if (total >= 18) {
-      return stand_on(total);
-    }
-    if (total == 17 && (s17_ || !soft)) {
-      return stand_on(17);
-    }
-
-    const std::size_t slot = index_.index(removed_);
-    if (filled_[slot]) {
-      return table_[slot];
-    }
-    if (left_ == 0) {
-      // A real shoe never runs out under a dealer, but a small one can.
-      throw std::invalid_argument("dealer must draw to " + std::to_string(total) +
-                                  " but the shoe is empty");
-    }
-
-    const double n = static_cast<double>(left_);
-    DrawOutcome acc{};
-    for (int rank = 0; rank < kRanks; ++rank) {
-      const std::int64_t count = shoe_[rank];
-      if (count == 0) {
-        continue;
-      }
-      const double p = static_cast<double>(count) / n;
-      take(rank);
-      const DrawOutcome sub = resolve(hard + hard_value(rank), has_ace || rank == kAce);
-      put_back(rank);
-      for (int k = 0; k < kDrawOutcomes; ++k) {
-        acc[k] += p * sub[k];
-      }
-    }
-    table_[slot] = acc;
-    filled_[slot] = 1;
-    return acc;
-  }
-
-  void take(int rank) {
-    --shoe_[rank];
-    ++removed_[rank];
-    --left_;
-  }
-
-  void put_back(int rank) {
-    ++shoe_[rank];
-    --removed_[rank];
-    ++left_;
-  }
-
-  int up_;
-  bool s17_;
-  Counts shoe_;
-  Counts removed_;
-  std::int64_t left_;
-  CompositionIndex index_;
-  std::vector<DrawOutcome> table_;
-  std::vector<unsigned char> filled_;
+  DealerProblem& problem_;
+  int rank_;
 };
 
-}  // namespace
+DealerProblem::DealerProblem(int up, const Counts& shoe, bool s17)
+    : up_((check_up(up), up)),
+      s17_(s17),
+      shoe_(shoe),
+      removed_{},
+      left_(check_shoe(shoe)),
+      index_(dealer_budget(up), shoe),
+      table_(index_.size()),
+      filled_(index_.size(), 0) {}
+
+Distribution DealerProblem::distribution(bool peek_resolved) {
+  std::optional<Distribution>& answer = peek_resolved ? after_peek_ : before_peek_;
+  if (!answer) {
+    answer = compute(peek_resolved);
+  }
+  return *answer;
+}
+
+std::size_t DealerProblem::held_bytes() const {
+  return sizeof(*this) + index_.held_bytes() + table_.capacity() * sizeof(DrawOutcome) +
+         filled_.capacity() * sizeof(unsigned char);
+}
+
+Distribution DealerProblem::compute(bool peek_resolved) {
+  if (left_ == 0) {
+    throw std::invalid_argument("empty shoe: the dealer has no hole card to draw");
+  }
+  // Only an ace or a ten up can make a natural, each with one hole rank.
+  const int natural_hole = up_ == kAce ? kTen : (up_ == kTen ? kAce : -1);
+  std::int64_t denominator = left_;
+  if (peek_resolved && natural_hole >= 0) {
+    denominator = left_ - shoe_[natural_hole];
+    if (denominator <= 0) {
+      throw std::invalid_argument(
+          std::string("after the peek there is no possible hole card for upcard ") +
+          rank_name(up_));
+    }
+  }
+
+  const double n = static_cast<double>(left_);
+  const double d = static_cast<double>(denominator);
+  Distribution acc{};
+  for (int rank = 0; rank < kRanks; ++rank) {
+    const std::int64_t count = shoe_[rank];
+    if (count == 0) {
+      continue;
+    }
+    if (rank == natural_hole) {
+      if (!peek_resolved) {
+        acc[kOutcomes - 1] += static_cast<double>(count) / n;
+      }
+      continue;
+    }
+    const double p = static_cast<double>(count) / d;
+    DrawOutcome sub;
+    {
+      const Draw draw(*this, rank);
+      sub = resolve(hard_value(up_) + hard_value(rank), up_ == kAce || rank == kAce);
+    }
+    for (int k = 0; k < kDrawOutcomes; ++k) {
+      acc[k] += p * sub[k];
+    }
+  }
+  return acc;
+}
+
+// The hand is the upcard plus removed_, summarised by its hard total and
+// whether it holds an ace. At most one ace can count 11.
+DrawOutcome DealerProblem::resolve(int hard, bool has_ace) {
+  const bool soft = has_ace && hard + 10 <= 21;
+  const int total = soft ? hard + 10 : hard;
+  if (total > 21) {
+    return kBust;
+  }
+  if (total >= 18) {
+    return stand_on(total);
+  }
+  if (total == 17 && (s17_ || !soft)) {
+    return stand_on(17);
+  }
+
+  const std::size_t slot = index_.index(removed_);
+  if (filled_[slot]) {
+    return table_[slot];
+  }
+  if (left_ == 0) {
+    // A real shoe never runs out under a dealer, but a small one can.
+    throw std::invalid_argument("dealer must draw to " + std::to_string(total) +
+                                " but the shoe is empty");
+  }
+
+  const double n = static_cast<double>(left_);
+  DrawOutcome acc{};
+  for (int rank = 0; rank < kRanks; ++rank) {
+    const std::int64_t count = shoe_[rank];
+    if (count == 0) {
+      continue;
+    }
+    const double p = static_cast<double>(count) / n;
+    DrawOutcome sub;
+    {
+      const Draw draw(*this, rank);
+      sub = resolve(hard + hard_value(rank), has_ace || rank == kAce);
+    }
+    for (int k = 0; k < kDrawOutcomes; ++k) {
+      acc[k] += p * sub[k];
+    }
+  }
+  table_[slot] = acc;
+  filled_[slot] = 1;
+  return acc;
+}
 
 CompositionIndex::CompositionIndex(int budget, const Counts& shoe)
     : budget_(budget), limit_{}, size_(0) {
@@ -199,6 +207,14 @@ CompositionIndex::CompositionIndex(int budget, const Counts& shoe)
     }
   }
   size_ = static_cast<std::size_t>(ways_[0][budget_]);
+}
+
+std::size_t CompositionIndex::held_bytes() const {
+  std::size_t bytes = 0;
+  for (const std::vector<std::uint64_t>& ways : ways_) {
+    bytes += ways.capacity() * sizeof(std::uint64_t);
+  }
+  return bytes;
 }
 
 bool CompositionIndex::admits(const Counts& removed) const {
@@ -238,9 +254,8 @@ std::size_t CompositionIndex::index(const Counts& removed) const {
 }
 
 Distribution dealer_distribution(int up, const Counts& shoe, bool s17, bool peek_resolved) {
-  check_up(up);
-  Solver solver(up, shoe, s17);
-  return solver.distribution(peek_resolved);
+  DealerProblem problem(up, shoe, s17);
+  return problem.distribution(peek_resolved);
 }
 
 }  // namespace bjcore
