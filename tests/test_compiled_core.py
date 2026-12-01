@@ -2,14 +2,16 @@
 
 `bj.compiled_core` reaches the optional C++ core in `compiled_core/`. These
 tests compare its dealer distribution with `bj.dealer`, which stays the
-reference and the default, on every shoe the derived chart uses for the six
-deck table, under S17 and H17, after the peek and before it. They compare it
-again on the named small shoes of `docs/rational-cross-check.md`, there also
-with the exact fractions of `tests/rational_reference.py`, and on seeded random
-small shoes where refusals are common. A refusal must match the Python route
-word for word. They also check that the composition index of the flat table
-gives each admitted multiset of removed cards its own slot, with none left
-over.
+reference and the default, on every upcard and shoe `bj.ev` asks the dealer
+about while it derives the default, H17 and no DAS charts, after the peek,
+161,890 distinct pairs for each six deck chart. They compare it on the six deck shoe
+less the upcard, alone and less each two card hand, under S17 and H17, also
+before the peek. They compare it again on the named small shoes of
+`docs/rational-cross-check.md`, there also with the exact fractions of
+`tests/rational_reference.py`, and on seeded random small shoes where refusals
+are common. A refusal must match the Python route word for word. They also
+check that the composition index of the flat table gives each admitted multiset
+of removed cards its own slot, with none left over.
 
 Without the core the comparisons skip, so the suite passes where no compiler
 was available. Where the core was built, set BJ_REQUIRE_COMPILED_CORE=1 and a
@@ -21,6 +23,7 @@ import os
 import random
 import re
 import tomllib
+from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -28,8 +31,8 @@ import pytest
 
 import bj
 import rational_reference as exact
-from bj import compiled_core, dealer
-from bj.core import RANKS, Rules, fresh_shoe, remove_cards
+from bj import compiled_core, dealer, ev
+from bj.core import RANKS, STANDARD, Rules, fresh_shoe, remove_cards
 from tools import rational_named_shoes as named
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +51,13 @@ EXACT_BOUND = 1e-15
 RULES = [(True, True), (True, False), (False, True), (False, False)]
 RULE_IDS = ['S17-peeked', 'S17-unpeeked', 'H17-peeked', 'H17-unpeeked']
 EXACT_KEYS = (17, 18, 19, 20, 21, 'bust', 'natural')
+#: The three derived charts, each with the number of distinct upcard and shoe
+#: pairs `bj.ev` asks the dealer about while it derives that chart.
+CHART_TABLES = {
+    'default': (STANDARD, 161_890),
+    'H17': (replace(STANDARD, s17=False), 161_890),
+    'no DAS': (replace(STANDARD, das=False), 161_890),
+}
 
 
 def python_route(up, shoe, s17, peek):
@@ -106,7 +116,7 @@ def compare(up, shoe, s17, peek):
 
 @needs_core
 @pytest.mark.parametrize(('s17', 'peek'), RULES, ids=RULE_IDS)
-def test_every_chart_shoe_matches_the_python_dealer(s17, peek):
+def test_every_starting_shoe_matches_the_python_dealer(s17, peek):
     gaps = []
     for up in range(10):
         shoe = remove_cards(fresh_shoe(6), (up,))
@@ -115,6 +125,42 @@ def test_every_chart_shoe_matches_the_python_dealer(s17, peek):
     # Ten upcards, each with the shoe alone and its 55 two card hands.
     assert len(gaps) == 560
     assert None not in gaps
+
+
+def dealer_requests(rules, monkeypatch):
+    """Every dealer distribution `bj.ev` asks for while it derives one chart.
+
+    The memo tables are emptied first, because a remembered hand value would
+    never reach the dealer again.
+    """
+    ev.clear_caches()
+    dealer.clear_caches()
+    asked = set()
+    reference = ev._distribution
+
+    def record(up, shoe, s17, peek):
+        asked.add((up, shoe, s17, peek))
+        return reference(up, shoe, s17, peek)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ev, '_distribution', record)
+        ev.derive_table(rules)
+    # The Python dealer holds one entry for each request it has answered since
+    # the clear, so a request that went around the recorder would show here.
+    assert reference.cache_info().currsize == len(asked)
+    return asked
+
+
+@needs_core
+@pytest.mark.parametrize('table', list(CHART_TABLES))
+def test_every_dealer_shoe_the_chart_asks_for_matches(table, monkeypatch):
+    rules, expected_count = CHART_TABLES[table]
+    asked = dealer_requests(rules, monkeypatch)
+    assert {(s17, peek) for _up, _shoe, s17, peek in asked} == {(rules.s17, True)}
+    gaps = [compare(RANKS.index(up), shoe, s17, peek)
+            for up, shoe, s17, peek in sorted(asked)]
+    assert None not in gaps
+    assert len(asked) == expected_count
 
 
 def _exact_distribution(table, up, shoe, peek):
