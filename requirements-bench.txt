@@ -1,0 +1,3 @@
+# Only for running tools/compiled_benchmark.py. Its check mode and the tests
+# need requirements.txt alone.
+pyperf==2.11.0
