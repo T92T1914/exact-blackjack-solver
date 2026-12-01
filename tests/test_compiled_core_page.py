@@ -54,6 +54,7 @@ def test_the_page_names_the_recorded_machine_and_software():
     software = SAVED['software']
     for text in (
             f'revision `{SAVED["source_revision"][:7]}`',
+            f'I rebuilt the core from `{SAVED["source_revision"][:7]}` right before this run.',
             SAVED['machine']['cpu_model_name'].replace(' 8-Core Processor', ''),
             f'{SAVED["machine"]["cpu_count"]} logical processors',
             f'CPython {software["python_version"].split()[0]}',

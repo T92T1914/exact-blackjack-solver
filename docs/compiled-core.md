@@ -48,8 +48,9 @@ stand value asks for the dealer distribution of the shoe that hand leaves.
 
 ## What the core keeps
 
-Python keeps every dealer state and every hand value it computes for as long
-as the process runs. The core keeps whole requests instead. For a dealer
+Python keeps every dealer distribution and every hit and double value it
+computes for as long as the process runs, and works a stand value out again
+from the kept distribution each time. The core keeps whole requests instead. For a dealer
 request it keeps the object that holds the flat table for that upcard, shoe and
 soft 17 rule. For a hand it keeps the object that holds the hand's two tables,
 keyed on the same three and the starting total and softness. A later request
@@ -103,7 +104,7 @@ The tests compare the two within `1e-12`:
 6. What the core keeps. A kept answer must equal a new one bit for bit, and
    one request must never answer for another. A full cache must drop the
    object used least recently. After a refusal a kept object must answer as a
-   new one would. A seeded run of 4,000 requests on small shoes, over five
+   new one would. A seeded run of 4,000 requests on small shoes, across five
    times as many dealer keys as a cache holds, compares every answer with
    Python, refusals included.
 
@@ -149,8 +150,8 @@ The two routes do not make the same checks. A dealer request goes through
 `bj.dealer.dealer_distribution` or the core's `dealer_distribution`, and both
 check and normalize their arguments on every call. A hand request goes through
 the core's `action_values`, which checks them too. On the Python side it calls
-`_stand_ev`, `_hit_ev` and `_double_ev` in `bj.ev` directly, and those check
-nothing.
+`_stand_ev`, `_hit_ev` and `_double_ev` in `bj.ev` directly, and on a repeat
+those answer from the memo tables without normalizing or checking anything.
 
 A cold call starts with every Python memo table and both of the core's caches
 empty, in a process that is already running, and the clearing is not timed. A
@@ -212,7 +213,10 @@ was 4.63 us.
 5. The core was built with nanobind's default release options. I tried no other
    optimization settings. The memory figure above counts what the caches hold,
    and I did not measure the memory of the process.
-6. The benchmark cannot tell whether an installed binary came from the revision
+6. Each timed process repeats one request, so a warm core call finds one object
+   in its cache. A cache is searched in order, and no timing here shows the
+   cost of a search through 64 objects.
+7. The benchmark cannot tell whether an installed binary came from the revision
    it records. I rebuilt the core from `f37fec1` right before this run.
 
 `python tools/compiled_benchmark.py --check` rebuilds the ratios and ranges
