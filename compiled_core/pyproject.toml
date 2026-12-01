@@ -1,0 +1,19 @@
+# The optional compiled core, built apart from the package so that installing
+# exact-blackjack-solver never needs a compiler. Install it next to the package
+# with `python -m pip install ./compiled_core`. Its version follows the
+# package's, and tests/test_compiled_core.py checks that the two agree.
+[build-system]
+requires = ["scikit-build-core>=0.10", "nanobind>=2.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "exact-blackjack-solver-compiled-core"
+version = "0.1.0"
+description = "Optional C++ dealer distribution for exact-blackjack-solver, checked against its Python reference."
+requires-python = ">=3.11"
+authors = [{ name = "Trinidy Farris" }]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+build-dir = "build/{wheel_tag}"
+wheel.py-api = "cp312"
