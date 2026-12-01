@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+import test_compiled_core as compiled
 from tools import compiled_benchmark as bench
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +64,13 @@ def test_the_page_names_the_recorded_machine_and_software():
             f'{SAVED["settings"]["values"]} values and '
             f'{SAVED["settings"]["warmups"]} warmup each'):
         assert text in PAGE, text
+
+
+def test_the_page_gives_the_number_of_chart_shoes_the_comparison_pins():
+    counts = {count for _rules, count in compiled.CHART_TABLES.values()}
+    assert len(counts) == 1
+    sentence = f'{counts.pop():,} distinct pairs of upcard and shoe for each chart'
+    assert sentence in re.sub(r'\s+', ' ', PAGE)
 
 
 def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison():

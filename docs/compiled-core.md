@@ -55,15 +55,18 @@ with the same message.
 
 The tests compare the two within `1e-12`:
 
-1. The dealer distribution against every upcard for six decks less the upcard,
+1. The dealer distribution after the peek for every upcard and shoe Python asks
+   the dealer about while it derives the default chart, the H17 chart and the
+   chart without double after split. That is 161,890 distinct pairs of upcard
+   and shoe for each chart. They include those Python asks about while it values
+   splits, though no split route is in the core. Each must sum to 1.
+2. The dealer distribution against every upcard for six decks less the upcard,
    alone and less each two card hand, under S17 and H17, after the peek and
-   before it. Each must sum to 1. Deeper shoes of the chart are covered through
-   the values below.
-2. Every stand, hit and double value behind the chart for the default table,
-   the H17 table and the table without double after split, and the three
-   derived charts cell by cell.
-3. The 45 published cells, held to 0.0001 through the core.
-4. The named small shoes of the [rational cross check](rational-cross-check.md)
+   before it. Each must sum to 1.
+3. Every stand, hit and double value behind the chart for the same three
+   tables, and the three derived charts cell by cell.
+4. The 45 published cells, held to 0.0001 through the core.
+5. The named small shoes of the [rational cross check](rational-cross-check.md)
    and random small shoes where refusals are common. On the named shoes the
    core is also compared with exact fractions.
 
