@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "dealer.hpp"
+#include "player.hpp"
 
 namespace nb = nanobind;
 
@@ -29,7 +30,8 @@ NB_MODULE(_bj_compiled_core, m) {
   m.def(
       "composition_table_size",
       [](int up, const bjcore::Counts& shoe) {
-        return bjcore::CompositionIndex(up, shoe).size();
+        bjcore::check_up(up);
+        return bjcore::CompositionIndex(bjcore::dealer_budget(up), shoe).size();
       },
       nb::arg("up"), nb::arg("shoe"),
       "How many slots the flat dealer table has for this upcard and shoe.");
@@ -37,7 +39,8 @@ NB_MODULE(_bj_compiled_core, m) {
   m.def(
       "composition_index",
       [](int up, const bjcore::Counts& shoe, const bjcore::Counts& removed) {
-        const bjcore::CompositionIndex index(up, shoe);
+        bjcore::check_up(up);
+        const bjcore::CompositionIndex index(bjcore::dealer_budget(up), shoe);
         if (!index.admits(removed)) {
           throw std::invalid_argument("the composition index does not admit these removed cards");
         }
@@ -45,4 +48,15 @@ NB_MODULE(_bj_compiled_core, m) {
       },
       nb::arg("up"), nb::arg("shoe"), nb::arg("removed"),
       "The slot of one multiset of removed cards in the flat dealer table.");
+
+  nb::class_<bjcore::PlayerValues>(
+      m, "PlayerValues",
+      "Stand, hit and double for one hand, sharing one table of stand values.")
+      .def(nb::init<int, const bjcore::Counts&, bool, int, bool>(), nb::arg("up"),
+           nb::arg("shoe"), nb::arg("s17"), nb::arg("total"), nb::arg("soft"))
+      .def("stand", &bjcore::PlayerValues::stand)
+      .def("hit", &bjcore::PlayerValues::hit)
+      .def("double_down", &bjcore::PlayerValues::double_down)
+      .def_prop_ro("hit_table_size", &bjcore::PlayerValues::hit_table_size)
+      .def_prop_ro("stand_table_size", &bjcore::PlayerValues::stand_table_size);
 }
