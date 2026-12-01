@@ -14,11 +14,16 @@
 // have a hard value of at most 16 minus the upcard's. CompositionIndex counts
 // those multisets and maps each one to a unique slot in a flat array, with no
 // hashing and no gaps.
+//
+// A DealerProblem owns one such table. Its entries are final once written, so
+// the object can answer later calls for the same upcard, shoe and rule from
+// what it already holds. kept.hpp keeps a bounded number of them between calls.
 #pragma once
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace bjcore {
@@ -71,6 +76,9 @@ class CompositionIndex {
   // The slot of an admitted multiset, in 0 to size() - 1.
   std::size_t index(const Counts& removed) const;
 
+  // Bytes the index tables hold, counted from their capacities.
+  std::size_t held_bytes() const;
+
  private:
   int budget_;
   Counts limit_;
@@ -78,10 +86,46 @@ class CompositionIndex {
   std::array<std::vector<std::uint64_t>, kRanks + 1> ways_;
 };
 
-// The dealer's final distribution for one upcard and one shoe that excludes
-// the upcard and the player's cards. With peek_resolved the dealer has peeked
-// and has no natural, so the last entry is 0. Throws std::invalid_argument
-// where bj.dealer raises ValueError, with the same message.
+// One dealer problem: one upcard, one starting shoe that excludes the upcard
+// and the player's cards, and one soft 17 rule. Every table entry is written
+// once, when its value is complete, and every drawn card goes back to the shoe
+// on the way out, a refusal included. So after any call, refused or not, the
+// object answers the next call exactly as a new one would.
+class DealerProblem {
+ public:
+  // Throws std::invalid_argument for an upcard or a shoe bj.dealer refuses.
+  DealerProblem(int up, const Counts& shoe, bool s17);
+
+  // The final distribution. With peek_resolved the dealer has peeked and has
+  // no natural, so the last entry is 0. Throws std::invalid_argument where
+  // bj.dealer raises ValueError, with the same message.
+  Distribution distribution(bool peek_resolved);
+
+  // Slots in the flat table, and bytes the object holds, counted from the
+  // capacities of its tables.
+  std::size_t table_size() const { return index_.size(); }
+  std::size_t held_bytes() const;
+
+ private:
+  class Draw;
+
+  DrawOutcome resolve(int hard, bool has_ace);
+  Distribution compute(bool peek_resolved);
+
+  int up_;
+  bool s17_;
+  Counts shoe_;
+  Counts removed_;
+  std::int64_t left_;
+  CompositionIndex index_;
+  std::vector<DrawOutcome> table_;
+  std::vector<unsigned char> filled_;
+  // The two answers, once each is complete.
+  std::optional<Distribution> after_peek_;
+  std::optional<Distribution> before_peek_;
+};
+
+// The distribution from a new DealerProblem that nothing keeps.
 Distribution dealer_distribution(int up, const Counts& shoe, bool s17, bool peek_resolved);
 
 // Argument checks shared by every entry point. Each throws

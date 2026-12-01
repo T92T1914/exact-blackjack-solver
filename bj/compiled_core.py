@@ -34,13 +34,23 @@ and one flat table holds the hit values and another the stand values. The
 arithmetic follows the Python functions step by step, in the same rank order
 and the same accumulation order.
 
+What it keeps. The core keeps the object it made for a request, tables and
+all, so the same request later answers from what that object holds. A dealer
+request is keyed on the upcard, the shoe and the soft 17 rule, and a hand
+request on those and the starting total and softness. Each of the two caches
+keeps at most `KEPT_ENTRIES` objects and drops the one used least recently when
+it is full. One object's tables have a ceiling whatever the shoe, 658 slots for
+a dealer problem and 1,900 stand and 1,477 hit slots for a hand, so the caches
+have one too. `kept_info` reports what they hold and `clear_kept` empties them.
+`_player` still makes a new hand object that nothing keeps, for the tests.
+
 Limits. The core refuses a shoe of more than `MAX_CARDS` cards, so every count
 converts to a float exactly. The Python route has no such limit.
 """
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from . import ev
 from .core import (DOUBLE, HIT, RANK_INDEX, RANKS, SPLIT, STAND, STANDARD, CardLike, Rules, Shoe,
@@ -53,10 +63,28 @@ except ImportError:  # the core is optional
 
 #: The largest shoe the core takes, 2**31 - 1 cards.
 MAX_CARDS = 2 ** 31 - 1
+#: How many objects each of the core's two caches keeps.
+KEPT_ENTRIES = 64
 
 
 class CompiledCoreUnavailable(ImportError):
     """The compiled core is not installed in this environment."""
+
+
+@dataclass(frozen=True)
+class KeptInfo:
+    """One cache's counters, its size and the bytes it holds.
+
+    A miss counts a request that made a new object, a refused one included.
+    The bytes count the cache's slots, keys, objects, tables and indexes from
+    their sizes and capacities, not the allocator's own overhead.
+    """
+
+    hits: int
+    misses: int
+    entries: int
+    capacity: int
+    bytes: int
 
 
 def available() -> bool:
@@ -116,10 +144,25 @@ def composition_index(up: CardLike, shoe: Shoe, removed: Iterable[int]) -> int:
     return core.composition_index(up_index, counts, cards)
 
 
+def kept_info() -> dict[str, KeptInfo]:
+    """What the core's two caches hold now, under `dealer` and `hand`."""
+    return {name: KeptInfo(*stats) for name, stats in _core().kept_stats().items()}
+
+
+def clear_kept() -> None:
+    """Drop every object the core keeps and reset its counters."""
+    _core().clear_kept()
+
+
+def _hand(total: int, soft: bool, up: CardLike, shoe: Shoe, rules: Rules) -> tuple:
+    """The arguments the core takes for one hand, in its order."""
+    _core()
+    return RANK_INDEX[normalize(up)], _counts(shoe), bool(rules.s17), int(total), bool(soft)
+
+
 def _player(total: int, soft: bool, up: CardLike, shoe: Shoe, rules: Rules):
-    core = _core()
-    up_index = RANK_INDEX[normalize(up)]
-    return core.PlayerValues(up_index, _counts(shoe), bool(rules.s17), int(total), bool(soft))
+    """A new hand object that nothing keeps, with its own empty tables."""
+    return _core().PlayerValues(*_hand(total, soft, up, shoe, rules))
 
 
 def stand_ev(total: int, up: CardLike, shoe: Shoe, rules: Rules = STANDARD) -> float:
@@ -127,29 +170,34 @@ def stand_ev(total: int, up: CardLike, shoe: Shoe, rules: Rules = STANDARD) -> f
     _core()
     if total > 21:
         return -1.0
-    return _player(total, False, up, shoe, rules).stand()
+    args = _hand(total, False, up, shoe, rules)
+    return _native.stand(*args)
 
 
 def hit_ev(total: int, soft: bool, up: CardLike, shoe: Shoe, rules: Rules = STANDARD) -> float:
     """The compiled twin of `bj.ev._hit_ev`: one card, then the better of stand and hit."""
-    return _player(total, soft, up, shoe, rules).hit()
+    args = _hand(total, soft, up, shoe, rules)
+    return _native.hit(*args)
 
 
 def double_ev(total: int, soft: bool, up: CardLike, shoe: Shoe,
               rules: Rules = STANDARD) -> float:
     """The compiled twin of `bj.ev._double_ev`: one card, then stand, two units."""
-    return _player(total, soft, up, shoe, rules).double_down()
+    args = _hand(total, soft, up, shoe, rules)
+    return _native.double_down(*args)
 
 
 def action_values(total: int, soft: bool, up: CardLike, shoe: Shoe,
                   rules: Rules = STANDARD) -> dict[str, float]:
     """Stand, hit and double for one hand from one table of stand values.
 
-    The values equal the three functions above. The first refusal raises, as
-    it would from the first of them to refuse.
+    The values equal the three functions above, and all four share the hand the
+    core keeps for these arguments. The first refusal raises, as it would from
+    the first of them to refuse.
     """
-    values = _player(total, soft, up, shoe, rules)
-    return {STAND: values.stand(), HIT: values.hit(), DOUBLE: values.double_down()}
+    args = _hand(total, soft, up, shoe, rules)
+    stand, hit, double = _native.action_values(*args)
+    return {STAND: stand, HIT: hit, DOUBLE: double}
 
 
 def derive_table(rules: Rules = STANDARD) -> dict[str, dict[tuple[object, str], str]]:

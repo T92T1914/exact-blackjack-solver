@@ -126,8 +126,19 @@ double PlayerValues::stand_here() {
 }
 
 double PlayerValues::hit() {
-  // The starting hand is not memoized, so it needs no slot even at 21.
-  return hit_from(root_hard_, root_ace_);
+  // The starting hand has no slot in the hit table, so hard 21 needs none.
+  if (!hit_root_) {
+    hit_root_ = hit_from(root_hard_, root_ace_);
+  }
+  return *hit_root_;
+}
+
+std::size_t PlayerValues::held_bytes() const {
+  return sizeof(*this) + hit_index_.held_bytes() + stand_index_.held_bytes() +
+         hit_table_.capacity() * sizeof(double) +
+         hit_filled_.capacity() * sizeof(unsigned char) +
+         stand_table_.capacity() * sizeof(double) +
+         stand_filled_.capacity() * sizeof(unsigned char);
 }
 
 double PlayerValues::hit_memo(int hard, bool ace) {
@@ -175,6 +186,13 @@ double PlayerValues::hit_from(int hard, bool ace) {
 }
 
 double PlayerValues::double_down() {
+  if (!double_root_) {
+    double_root_ = double_from_root();
+  }
+  return *double_root_;
+}
+
+double PlayerValues::double_from_root() {
   const int total = total_of(root_hard_, root_ace_);
   if (left_ == 0) {
     throw std::invalid_argument("player wants to double " + std::to_string(total) +

@@ -1,10 +1,13 @@
 """The saved timing results and the check that reads them.
 
 `tools/compiled_benchmark.py` times the Python route and the compiled core and
-saves every sample. These tests run its check mode on the saved file, change
-one thing at a time in a copy and expect the check to notice, and run each
-timer for one loop. They need neither pyperf nor the core. With the core
-installed the check also compares its values with the saved ones. No test
+saves every sample. Two runs are saved, the first from before the core kept
+anything between calls and the second with the core keeping its tables. These
+tests run the check mode on both files, change one thing at a time in a copy of
+the second and expect the check to notice, and run each timer for one loop.
+They need neither pyperf nor the core. With the core installed the check also
+compares its values with the saved ones, and the tests check that a cold call
+starts with nothing kept and a warm one answers from what was kept. No test
 asserts that either route is faster.
 """
 from __future__ import annotations
@@ -34,12 +37,25 @@ def test_check_mode_passes_on_the_saved_results(capsys):
     assert bench.main(['--check']) == 0, capsys.readouterr().err
 
 
-def test_the_saved_results_cover_every_request_on_both_routes(saved):
+def test_check_mode_passes_on_the_first_run(capsys):
+    assert bench.main(['--check', '--results', str(bench.FIRST_RESULTS)]) == 0, \
+        capsys.readouterr().err
+
+
+@pytest.mark.parametrize('path', [bench.RESULTS, bench.FIRST_RESULTS], ids=['kept', 'first'])
+def test_the_saved_results_cover_every_request_on_both_routes(path):
+    saved = json.loads(path.read_text(encoding='utf-8'))
     assert [entry['name'] for entry in saved['requests']] == list(bench.REQUESTS)
     assert len(saved['samples']) == len(bench.REQUESTS) * 4
     assert len(saved['comparisons']) == len(bench.REQUESTS) * 2
     for sample in saved['samples'].values():
         assert len(sample['processes']) >= bench.PROCESSES
+
+
+def test_the_two_runs_name_different_revisions():
+    first = json.loads(bench.FIRST_RESULTS.read_text(encoding='utf-8'))
+    kept = json.loads(bench.RESULTS.read_text(encoding='utf-8'))
+    assert first['source_revision'] != kept['source_revision']
 
 
 def _first_sample(data):
@@ -151,3 +167,26 @@ def test_both_routes_return_the_same_values(name):
     bench.require_close(bench.values_of(name, 'core'), bench.values_of(name, 'python'), name)
     for state in bench.STATES:
         assert bench.TIMERS[state](1, name, 'core') > 0
+
+
+def _kept_counts():
+    return {kind: (info.hits, info.misses) for kind, info in compiled_core.kept_info().items()}
+
+
+@needs_core
+def test_a_cold_core_call_starts_with_nothing_kept():
+    # Clearing also resets the counters, so a last call that found its object
+    # still kept would count one hit and no miss.
+    assert bench.time_cold(3, 'dealer six up', 'core') > 0
+    assert _kept_counts()['dealer'] == (0, 1)
+    assert bench.time_cold(2, 'soft 18 against 9', 'core') > 0
+    assert _kept_counts() == {'dealer': (0, 0), 'hand': (0, 1)}
+
+
+@needs_core
+def test_a_warm_core_call_answers_from_what_was_kept():
+    compiled_core.clear_kept()
+    assert bench.time_warm(3, 'dealer six up', 'core') > 0
+    assert bench.time_warm(3, 'soft 18 against 9', 'core') > 0
+    assert _kept_counts() == {'dealer': (3, 1), 'hand': (3, 1)}
+    compiled_core.clear_kept()

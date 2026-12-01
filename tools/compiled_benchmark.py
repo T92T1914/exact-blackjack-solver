@@ -9,12 +9,12 @@ core side calls `bj.compiled_core` with the same arguments.
 
 Each request is timed twice on each route.
 
-* cold. Every Python memo table is cleared before each timed call, and the
-  clearing is not timed. The process itself is already running, so interpreter
-  start and imports are not in the number.
+* cold. Every Python memo table and everything the core keeps is cleared
+  before each timed call, and the clearing is not timed. The process itself is
+  already running, so interpreter start and imports are not in the number.
 * warm. One call fills whatever the route keeps, then the same call is timed.
-  The Python route answers from its memo tables. The core keeps nothing between
-  calls, so it computes the request again.
+  The Python route answers from its memo tables and the core from the dealer
+  problem or the hand it kept from the first call.
 
 pyperf runs every one of these in its own worker processes and calibrates the
 loop count. The results file keeps each process's values, the values both
@@ -25,6 +25,7 @@ machine in one session and nothing wider.
     python -m pip install -r requirements-bench.txt ./compiled_core
     python tools/compiled_benchmark.py --results timings.json
     python tools/compiled_benchmark.py --check
+    python tools/compiled_benchmark.py --check --results docs/compiled-benchmark-results.json
 
 Build the core again from the checkout before every run. The results name the
 checkout's revision, and nothing here can tell whether the installed binary
@@ -33,6 +34,10 @@ a new run goes to a new file. The check needs neither pyperf nor the core. It
 recomputes every summary from the saved samples and every saved value from the
 Python reference, and with the core installed it compares the core with the
 saved values too.
+
+Two runs are saved. `docs/compiled-benchmark-results.json` is the first, from
+before the core kept anything between calls, and the check reads it with
+`--results`. `RESULTS` is the newer run, with the core keeping its tables.
 """
 from __future__ import annotations
 
@@ -53,7 +58,10 @@ sys.path.insert(0, str(ROOT))
 from bj import caches, compiled_core, dealer, ev  # noqa: E402
 from bj.core import DOUBLE, HIT, STAND, STANDARD, fresh_shoe, hand_total, remove_cards  # noqa: E402
 
-RESULTS = ROOT / 'docs/compiled-benchmark-results.json'
+#: The run with the core keeping its tables between calls, which the check reads by default.
+RESULTS = ROOT / 'docs/compiled-benchmark-kept-tables.json'
+#: The first run, before the core kept anything between calls.
+FIRST_RESULTS = ROOT / 'docs/compiled-benchmark-results.json'
 SCHEMA = 1
 DECKS = 6
 #: A difference above this between a route and a saved value is a failure.
@@ -132,11 +140,18 @@ def require_close(found: list[float], expected: list[float], where: str) -> None
             raise ValueError(f'{where}: {a!r} against {b!r}')
 
 
+def clear_everything() -> None:
+    """Empty the Python memo tables and whatever the core keeps."""
+    caches.clear_all_caches()
+    if compiled_core.available():
+        compiled_core.clear_kept()
+
+
 def time_cold(loops: int, name: str, route: str) -> float:
     run = call(name, route)
     total = 0.0
     for _ in range(loops):
-        caches.clear_all_caches()
+        clear_everything()
         start = time.perf_counter()
         run()
         total += time.perf_counter() - start
