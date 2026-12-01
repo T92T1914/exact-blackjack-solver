@@ -464,8 +464,10 @@ inspector admits and displays saved files without invoking numerical code.
 An optional [compiled core](docs/compiled-core.md) in C++ covers the dealer
 distribution and the stand, hit and double values, not splits, and is tested
 against the Python route within 1e-12. In one saved run on one desktop, Python
-took 32 to 80 times as long as the core on six cold requests, and the core took
-longer than Python on all six once Python's memo tables were filled.
+took 28 to 66 times as long as the core on six cold requests. Once both routes
+had answered them before, the core still took longer on all six, by less than
+5 percent on the dealer and about 7 times as long on the hands, where only the
+core's route checks its arguments.
 
 ## The chart the solver derives
 

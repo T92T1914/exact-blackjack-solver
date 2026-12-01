@@ -1,6 +1,6 @@
 # Compiled core
 
-[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-results.json) | [The benchmark](../tools/compiled_benchmark.py)
+[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The benchmark](../tools/compiled_benchmark.py)
 
 I wrote part of the default model again in C++ to see what it buys and to have
 a second implementation that has to match the first. The core holds the dealer
@@ -18,7 +18,8 @@ python -m pip install ./compiled_core
 ```
 
 `bj.compiled_core` then gives `dealer_distribution`, `stand_ev`, `hit_ev`,
-`double_ev`, `action_values` and `derive_table`. Without the core,
+`double_ev`, `action_values` and `derive_table`, and `kept_info` and
+`clear_kept` for what the core keeps between calls. Without the core,
 `available()` returns False and those calls raise `CompiledCoreUnavailable`.
 `derive_table` takes stand, hit and double from the core and every split value
 from Python.
@@ -45,6 +46,36 @@ The player's hand works the same way. One flat table holds hit values and one
 holds stand values, both indexed by the cards the player has drawn. Each new
 stand value asks for the dealer distribution of the shoe that hand leaves.
 
+## What the core keeps
+
+Python keeps every dealer state and every hand value it computes for as long
+as the process runs. The core keeps whole requests instead. For a dealer
+request it keeps the object that holds the flat table for that upcard, shoe and
+soft 17 rule. For a hand it keeps the object that holds the hand's two tables,
+keyed on the same three and the starting total and softness. A later request
+with the same arguments answers from that object and computes nothing again.
+Stand, hit and double on one hand share one object, whichever of them comes
+first. The dealer tables behind a hand's stand values are made and dropped
+inside the call, as before, and never kept.
+
+Each of the two caches keeps 64 objects. When one is full, the new object takes
+the place of the one used least recently. A table indexes only cards worth a
+fixed number of hard points, so its size has a ceiling whatever the shoe. A
+dealer problem has at most 658 slots, which is the table against an ace. A hand
+has at most 1,900 stand slots and 1,477 hit slots, which is a soft 12. A dealer
+slot holds six probabilities in 48 bytes and a hand slot one value in 8, and
+each has one more byte that marks it filled. So the most the core keeps is 64
+dealer tables of 658 slots and 64 hands of 1,900 and 1,477 slots, with their
+index tables and keys. `kept_info()` reports each cache's count of that in
+bytes, from the sizes and capacities of what it holds. On the build I timed,
+both caches full of the largest objects counted 4,445,136 bytes. The count
+leaves out what the allocator adds, and I did not measure the memory of the
+process.
+
+Each table entry is written once, when its value is complete, and a refused
+request puts every drawn card back, so a kept object answers the next request
+exactly as a new one would. A lock guards each cache for the whole of a call.
+
 ## Why the values agree
 
 The C++ follows the Python functions step by step, with the same rank order,
@@ -69,13 +100,19 @@ The tests compare the two within `1e-12`:
 5. The named small shoes of the [rational cross check](rational-cross-check.md)
    and random small shoes where refusals are common. On the named shoes the
    core is also compared with exact fractions.
+6. What the core keeps. A kept answer must equal a new one bit for bit, and
+   one request must never answer for another. A full cache must drop the
+   object used least recently. After a refusal a kept object must answer as a
+   new one would. A seeded run of 4,000 requests on small shoes, over five
+   times as many dealer keys as a cache holds, compares every answer with
+   Python, refusals included.
 
 CI builds the core on Linux and Windows for Python 3.11, 3.12 and 3.13 and
 fails if it is missing. To run the same comparison with the core built, in a
 Unix shell:
 
 ```sh
-BJ_REQUIRE_COMPILED_CORE=1 python -m pytest -q tests/test_compiled_core.py tests/test_compiled_actions.py
+BJ_REQUIRE_COMPILED_CORE=1 python -m pytest -q tests/test_compiled_core.py tests/test_compiled_actions.py tests/test_compiled_kept_tables.py
 ```
 
 In PowerShell set `$env:BJ_REQUIRE_COMPILED_CORE = '1'` first, then run the
@@ -91,7 +128,8 @@ nothing from `bj`.
 
 ## Timings from one run
 
-One run of the benchmark, recorded at revision `24ed41d`.
+One run of the benchmark, recorded at revision `f37fec1`, with the core keeping
+what it computes as the section above describes.
 
 | Item | Value |
 |---|---|
@@ -107,44 +145,62 @@ default rules. The three dealer requests ask for the distribution after the
 peek with an ace, a six or a ten up. The three hand requests ask for stand, hit
 and double on 2,3 against 2, T,6 against T and A,7 against 9.
 
-A cold call starts with every Python memo table empty, in a process that is
-already running, and the clearing is not timed. A warm call repeats a request
-the process has just made. The ratio is mean Python time over mean core time,
-so above 1 means the core took less. The range is a 95 percent bootstrap over
-the process means.
+The two routes do not make the same checks. A dealer request goes through
+`bj.dealer.dealer_distribution` or the core's `dealer_distribution`, and both
+check and normalize their arguments on every call. A hand request goes through
+the core's `action_values`, which checks them too. On the Python side it calls
+`_stand_ev`, `_hit_ev` and `_double_ev` in `bj.ev` directly, and those check
+nothing.
+
+A cold call starts with every Python memo table and both of the core's caches
+empty, in a process that is already running, and the clearing is not timed. A
+warm call repeats a request the process has just made, so Python answers from
+its memo tables and the core from the object it kept. The ratio is mean Python
+time over mean core time, so above 1 means the core took less. The range is a
+95 percent bootstrap over the process means.
 
 ### Cold
 
 | Request | Python | Core | Ratio | Range |
 |---|---|---|---|---|
-| dealer ace up | 2.41 ms | 30.1 us | 80.1 | 78.1 to 82.3 |
-| dealer six up | 1.16 ms | 17 us | 68.1 | 66 to 70.3 |
-| dealer ten up | 274 us | 8.44 us | 32.5 | 31.3 to 33.6 |
-| hard 5 against 2 | 1.35 s | 35.8 ms | 37.8 | 36.2 to 39.5 |
-| hard 16 against ten | 4.7 ms | 67.3 us | 69.9 | 66.8 to 73 |
-| soft 18 against 9 | 106 ms | 1.85 ms | 57.4 | 54.6 to 60.3 |
+| dealer ace up | 2.02 ms | 30.5 us | 66.3 | 65.3 to 67.4 |
+| dealer six up | 971 us | 16.4 us | 59.1 | 57.9 to 60.8 |
+| dealer ten up | 237 us | 7.54 us | 31.5 | 31.1 to 31.9 |
+| hard 5 against 2 | 978 ms | 35 ms | 27.9 | 27.7 to 28.2 |
+| hard 16 against ten | 3.59 ms | 67.4 us | 53.3 | 52.5 to 54.1 |
+| soft 18 against 9 | 74 ms | 1.75 ms | 42.4 | 41.8 to 42.9 |
 
 ### Warm
 
 | Request | Python | Core | Ratio | Range |
 |---|---|---|---|---|
-| dealer ace up | 4.79 us | 30.2 us | 0.159 | 0.153 to 0.164 |
-| dealer six up | 5.12 us | 16.5 us | 0.311 | 0.297 to 0.327 |
-| dealer ten up | 5.04 us | 8.12 us | 0.621 | 0.599 to 0.642 |
-| hard 5 against 2 | 903 ns | 36.3 ms | 0.0000249 | 0.0000237 to 0.0000261 |
-| hard 16 against ten | 864 ns | 69 us | 0.0125 | 0.0118 to 0.0133 |
-| soft 18 against 9 | 851 ns | 1.78 ms | 0.000478 | 0.00045 to 0.000507 |
+| dealer ace up | 4.1 us | 4.25 us | 0.966 | 0.949 to 0.987 |
+| dealer six up | 4.21 us | 4.4 us | 0.957 | 0.94 to 0.981 |
+| dealer ten up | 4.08 us | 4.28 us | 0.953 | 0.931 to 0.977 |
+| hard 5 against 2 | 681 ns | 4.59 us | 0.148 | 0.145 to 0.151 |
+| hard 16 against ten | 675 ns | 4.56 us | 0.148 | 0.144 to 0.152 |
+| soft 18 against 9 | 674 ns | 4.63 us | 0.145 | 0.142 to 0.149 |
 
 On the cold requests the core took less time than Python on all six. On the
-warm requests it took more on all six. Python answers a repeated request from
-what its memo tables hold. The core keeps nothing between calls and computes it again, so
-on these six repeated requests the Python route was the faster one.
+warm requests it took more on all six. On the dealer requests the core's mean
+was 3.5 to 4.9 percent above Python's. On the hands it was 6.7 to 6.9 times
+Python's, and there only the core's route checks its arguments, so this run
+cannot say how much of that gap is the lookup itself.
+
+The first run, at `24ed41d`, timed the core before it kept anything. It is
+saved in [compiled-benchmark-results.json](compiled-benchmark-results.json).
+Its cold ratios ran from 32.5 to 80.1. Its warm ratios ran from 0.0000249 to
+0.621, because the core computed every repeated request again, and its slowest
+warm core mean, on a hand, was 36.3 ms. In this run the slowest warm core mean
+was 4.63 us.
 
 ## What the timings do not show
 
 1. They are one run on one desktop in one session. pyperf warned during the run
    that results may be unstable. I did not tune or isolate the machine, and
-   other work may have been running.
+   other work may have been running. The Python code is the same at both
+   revisions, yet its means in this run were 13 to 30 percent below those of
+   the first run, which shows how far two runs on this desktop can differ.
 2. The range covers the spread between worker processes. The processes for one
    route ran as a block, so it does not cover drift between blocks, other days
    or other machines.
@@ -154,9 +210,10 @@ on these six repeated requests the Python route was the faster one.
 4. They compare this C++ with this Python. They do not show how fast either
    language can be, and I compare no other project.
 5. The core was built with nanobind's default release options. I tried no other
-   optimization settings, and I did not measure memory.
+   optimization settings. The memory figure above counts what the caches hold,
+   and I did not measure the memory of the process.
 6. The benchmark cannot tell whether an installed binary came from the revision
-   it records. I rebuilt the core from `24ed41d` right before this run.
+   it records. I rebuilt the core from `f37fec1` right before this run.
 
 `python tools/compiled_benchmark.py --check` rebuilds the ratios and ranges
 from the saved samples and compares the saved values with the Python reference.

@@ -6,12 +6,15 @@ import re
 from pathlib import Path
 
 import test_compiled_core as compiled
+from bj import compiled_core
+from test_compiled_kept_tables import ceiling
 from tools import compiled_benchmark as bench
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = (ROOT / 'docs/compiled-core.md').read_text(encoding='utf-8')
 README = (ROOT / 'README.md').read_text(encoding='utf-8')
 SAVED = json.loads(bench.RESULTS.read_text(encoding='utf-8'))
+FIRST = json.loads(bench.FIRST_RESULTS.read_text(encoding='utf-8'))
 
 
 def duration(seconds: float) -> str:
@@ -73,18 +76,80 @@ def test_the_page_gives_the_number_of_chart_shoes_the_comparison_pins():
     assert sentence in re.sub(r'\s+', ' ', PAGE)
 
 
+def comparisons(saved: dict, state: str) -> list[dict]:
+    return [row for row in saved['comparisons'] if row['state'] == state]
+
+
+def warm_shares(kind: str) -> list[float]:
+    """Mean core time over mean Python time for the warm requests of one kind."""
+    kinds = {request['name']: request['kind'] for request in SAVED['requests']}
+    return [row['core_mean_seconds'] / row['python_mean_seconds']
+            for row in comparisons(SAVED, 'warm') if kinds[row['request']] == kind]
+
+
 def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison():
-    cold = [row for row in SAVED['comparisons'] if row['state'] == 'cold']
-    warm = [row for row in SAVED['comparisons'] if row['state'] == 'warm']
+    cold, warm = comparisons(SAVED, 'cold'), comparisons(SAVED, 'warm')
     assert len(cold) == len(warm) == 6
     assert all(row['ratio_low'] > 1 for row in cold)
     assert all(row['ratio_high'] < 1 for row in warm)
+    dealer, hands = warm_shares('dealer'), warm_shares('hand')
+    assert len(dealer) == len(hands) == 3
+    assert all(1 < share < 1.05 for share in dealer)
+    assert {round(share) for share in hands} == {7}
     low = round(min(row['ratio'] for row in cold))
     high = round(max(row['ratio'] for row in cold))
-    sentence = (f'Python took {low} to {high} times as long as the core on six cold requests, '
-                "and the core took longer than Python on all six once Python's memo tables "
-                'were filled.')
+    sentence = (f'Python took {low} to {high} times as long as the core on six cold requests. '
+                'Once both routes had answered them before, the core still took longer on all '
+                'six, by less than 5 percent on the dealer and about 7 times as long on the '
+                "hands, where only the core's route checks its arguments.")
     assert sentence in re.sub(r'\s+', ' ', README)
     page = re.sub(r'\s+', ' ', PAGE)
     assert ('On the cold requests the core took less time than Python on all six. On the '
             'warm requests it took more on all six.') in page
+
+
+def test_the_page_states_how_far_apart_the_warm_routes_were():
+    dealer, hands = warm_shares('dealer'), warm_shares('hand')
+    sentence = (f"On the dealer requests the core's mean was {100 * (min(dealer) - 1):.1f} to "
+                f"{100 * (max(dealer) - 1):.1f} percent above Python's. On the hands it was "
+                f"{min(hands):.1f} to {max(hands):.1f} times Python's")
+    assert sentence in re.sub(r'\s+', ' ', PAGE)
+
+
+def test_the_page_compares_this_run_with_the_first():
+    assert FIRST['source_revision'] != SAVED['source_revision']
+    first_cold, first_warm = comparisons(FIRST, 'cold'), comparisons(FIRST, 'warm')
+    assert all(row['ratio_high'] < 1 for row in first_warm)
+    slowest = max(first_warm, key=lambda row: row['core_mean_seconds'])
+    kinds = {request['name']: request['kind'] for request in FIRST['requests']}
+    assert kinds[slowest['request']] == 'hand'
+    now = max(row['core_mean_seconds'] for row in comparisons(SAVED, 'warm'))
+    first_python = {(row['request'], row['state']): row['python_mean_seconds']
+                    for row in FIRST['comparisons']}
+    lower = [1 - row['python_mean_seconds'] / first_python[row['request'], row['state']]
+             for row in SAVED['comparisons']]
+    page = re.sub(r'\s+', ' ', PAGE)
+    for text in (
+            f'The first run, at `{FIRST["source_revision"][:7]}`, timed the core before it kept',
+            f'Its cold ratios ran from {ratio(min(row["ratio"] for row in first_cold))} to '
+            f'{ratio(max(row["ratio"] for row in first_cold))}.',
+            f'Its warm ratios ran from {ratio(min(row["ratio"] for row in first_warm))} to '
+            f'{ratio(max(row["ratio"] for row in first_warm))},',
+            f'its slowest warm core mean, on a hand, was {duration(slowest["core_mean_seconds"])}.',
+            f'In this run the slowest warm core mean was {duration(now)}.',
+            f'its means in this run were {round(100 * min(lower))} to {round(100 * max(lower))} '
+            'percent below those of the first run'):
+        assert text in page, text
+
+
+def test_the_page_states_the_ceilings_of_what_the_core_keeps():
+    page = re.sub(r'\s+', ' ', PAGE)
+    entries = compiled_core.KEPT_ENTRIES
+    dealer, stand, hit = ceiling(15), ceiling(19), ceiling(18)
+    for sentence in (
+            f'Each of the two caches keeps {entries} objects.',
+            f'A dealer problem has at most {dealer} slots, which is the table against an ace.',
+            f'A hand has at most {stand:,} stand slots and {hit:,} hit slots, which is a soft 12.',
+            f'So the most the core keeps is {entries} dealer tables of {dealer} slots and '
+            f'{entries} hands of {stand:,} and {hit:,} slots'):
+        assert sentence in page, sentence
