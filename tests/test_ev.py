@@ -98,8 +98,9 @@ rounded "about 0.41%" and towards 0.40%.  Two honest notes on that:
 
 CHART DIFF
 ----------
-derive_table() now reproduces all 170 hard cells, all 80 soft cells and all 100
-pair cells of bj.strategy: zero disagreements.  The 4,4 vs 4 cell that this
+derive_table() now agrees with bj.strategy on the 160 hard cells the two share
+(derived totals 4 to 20, typed totals 5 to 21), all 80 soft cells and all 100
+pair cells: zero disagreements.  The 4,4 vs 4 cell that this
 file used to carry as a permitted exception is no longer one - bj.strategy was
 corrected to H, which is what this solver derives, by 0.039 units.  The
 allowance has been deleted rather than left in place, because a permitted
