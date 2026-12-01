@@ -99,11 +99,15 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
     assert {round(share) for share in hands} == {7}
     low = round(min(row['ratio'] for row in cold))
     high = round(max(row['ratio'] for row in cold))
-    sentence = (f'Python took {low} to {high} times as long as the core on six cold requests. '
-                'Once both routes had answered them before, the core still took longer on all '
-                'six, by less than 5 percent on the dealer and about 7 times as long on the '
-                "hands, where only the core's route checks its arguments.")
-    assert sentence in re.sub(r'\s+', ' ', README)
+    sentence = (f'Python took {low} to {high} times as long as the core on six cold requests, '
+                'and on the same requests repeated the core took longer on all six, by less '
+                'than 5 percent on the dealer and about 7 times as long on the hands, where '
+                "only the core's route checks its arguments.")
+    readme = re.sub(r'\s+', ' ', README)
+    assert sentence in readme
+    # The extension's finish line allows the README at most two sentences on the core.
+    paragraph = readme.split('An optional [compiled core]', 1)[1].split(' ## ', 1)[0]
+    assert paragraph.count('. ') + paragraph.rstrip().endswith('.') == 2
     page = re.sub(r'\s+', ' ', PAGE)
     assert ('On the cold requests the core took less time than Python on all six. On the '
             'warm requests it took more on all six.') in page
