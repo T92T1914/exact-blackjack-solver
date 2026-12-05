@@ -145,6 +145,55 @@ def test_the_ratio_is_python_time_over_core_time():
     assert spread['ratio_low'] < spread['ratio'] < spread['ratio_high']
 
 
+def test_a_pair_gives_the_difference_of_the_means_and_its_interval():
+    row = bench.compare_pair([[4.0, 4.0], [4.0, 4.0]], [[1.0, 1.0], [1.0, 1.0]])
+    assert row['difference_seconds'] == row['difference_low'] == row['difference_high'] == 3.0
+    spread = bench.compare_pair([[3.0], [5.0], [4.0]], [[1.0], [2.0], [1.5]])
+    assert spread['difference_low'] < spread['difference_seconds'] < spread['difference_high']
+    assert spread['difference_seconds'] == 4.0 - 1.5
+
+
+def test_a_schema_1_row_is_the_pair_row_under_its_old_names():
+    python, core = [[3.0, 3.1], [5.0, 4.9], [4.0, 4.2]], [[1.0, 1.1], [2.0, 2.2], [1.5, 1.4]]
+    row, pair = bench.compare(python, core), bench.compare_pair(python, core)
+    assert row == {'python_mean_seconds': pair['numerator_mean_seconds'],
+                   'core_mean_seconds': pair['denominator_mean_seconds'],
+                   **{key: pair[key] for key in ('ratio', 'ratio_low', 'ratio_high')}}
+
+
+def test_the_routes_plan_is_the_one_both_saved_runs_follow():
+    plan = bench.PLANS['routes']
+    assert plan.requests == tuple(bench.REQUESTS)
+    assert plan.cells == (('python', 'cold'), ('python', 'warm'), ('core', 'cold'),
+                          ('core', 'warm'))
+    assert plan.pairs == (('cold', 'python', 'core'), ('warm', 'python', 'core'))
+
+
+def test_the_checks_plan_times_the_hands_with_native_between_the_other_two():
+    plan = bench.PLANS['checks']
+    assert plan.requests == bench.HANDS == (
+        'hard 5 against 2', 'hard 16 against ten', 'soft 18 against 9')
+    assert plan.cells == (('python', 'warm'), ('native', 'warm'), ('core', 'warm'))
+    assert plan.pairs == (('warm', 'python', 'native'), ('warm', 'python', 'core'),
+                          ('warm', 'core', 'native'))
+    # Both comparisons with native ran in blocks next to each other.
+    order = [route for route, _state in plan.cells]
+    for _state, top, bottom in plan.pairs:
+        if 'native' in (top, bottom):
+            assert abs(order.index(top) - order.index(bottom)) == 1, (top, bottom)
+
+
+def test_every_worker_is_told_the_plan():
+    command = ['python', 'tools/compiled_benchmark.py', '--worker']
+    bench.pass_plan(command, type('Args', (), {'plan': 'checks'})())
+    assert command[-2:] == ['--plan', 'checks']
+
+
+def test_the_native_route_has_no_dealer_request():
+    with pytest.raises(ValueError, match='hand requests only'):
+        bench.call('dealer ace up', 'native')
+
+
 def test_a_cold_python_call_starts_from_empty_tables():
     name = 'hard 16 against ten'
     assert bench.time_cold(2, name, 'python') > 0
@@ -190,3 +239,40 @@ def test_a_warm_core_call_answers_from_what_was_kept():
     assert bench.time_warm(3, 'soft 18 against 9', 'core') > 0
     assert _kept_counts() == {'dealer': (3, 1), 'hand': (3, 1)}
     compiled_core.clear_kept()
+
+
+@needs_core
+@pytest.mark.parametrize('name', bench.HANDS)
+def test_the_native_route_returns_what_the_core_route_returns(name):
+    native = bench.call(name, 'native')()
+    assert native == bench.call(name, 'core')()
+    assert list(native) == [bench.STAND, bench.HIT, bench.DOUBLE]
+    bench.require_close(bench.values_of(name, 'native'), bench.values_of(name, 'python'), name)
+
+
+@needs_core
+def test_a_warm_native_call_answers_from_the_hand_the_core_kept():
+    compiled_core.clear_kept()
+    assert bench.time_warm(4, 'hard 16 against ten', 'native') > 0
+    assert _kept_counts() == {'dealer': (0, 0), 'hand': (4, 1)}
+    # The core's route finds the same hand, so the two routes time one lookup.
+    bench.call('hard 16 against ten', 'core')()
+    assert _kept_counts()['hand'] == (5, 1)
+    compiled_core.clear_kept()
+
+
+@needs_core
+def test_the_native_route_makes_its_checks_before_the_timing(monkeypatch):
+    name = 'soft 18 against 9'
+    expected = bench.values_of(name, 'python')
+    run = bench.call(name, 'native')
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError('a check ran inside the timed call')
+
+    for helper in ('_core', '_counts', '_hand', 'normalize', 'normalize_shoe'):
+        monkeypatch.setattr(compiled_core, helper, refuse)
+    found = run()
+    bench.require_close([found[bench.STAND], found[bench.HIT], found[bench.DOUBLE]], expected, name)
+    with pytest.raises(AssertionError, match='inside the timed call'):
+        bench.call('soft 18 against 9', 'core')()
