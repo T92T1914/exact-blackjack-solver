@@ -4,9 +4,12 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
 
+#include <array>
 #include <stdexcept>
+#include <utility>
 
 #include "dealer.hpp"
+#include "kept.hpp"
 #include "player.hpp"
 
 namespace nb = nanobind;
@@ -39,15 +42,48 @@ NB_MODULE(_bj_compiled_core, m) {
 #else
   m.attr("ASSERTS_ENABLED") = true;
 #endif
+  m.attr("KEPT_ENTRIES") = bjcore::kKeptEntries;
 
   m.def(
       "dealer_distribution",
       [](int up, const bjcore::Counts& shoe, bool s17, bool peek_resolved) {
-        const bjcore::Distribution d = bjcore::dealer_distribution(up, shoe, s17, peek_resolved);
+        const bjcore::Distribution d =
+            bjcore::kept_dealer_distribution(up, shoe, s17, peek_resolved);
         return nb::make_tuple(d[0], d[1], d[2], d[3], d[4], d[5], d[6]);
       },
       nb::arg("up"), nb::arg("shoe"), nb::arg("s17"), nb::arg("peek_resolved"),
-      "Dealer outcome probabilities for 17, 18, 19, 20, 21, bust and natural.");
+      "Dealer outcome probabilities for 17, 18, 19, 20, 21, bust and natural, from the "
+      "dealer problem kept for this upcard, shoe and rule.");
+
+  m.def("stand", &bjcore::kept_stand, nb::arg("up"), nb::arg("shoe"), nb::arg("s17"),
+        nb::arg("total"), nb::arg("soft"), "Stand, from the hand kept for this request.");
+  m.def("hit", &bjcore::kept_hit, nb::arg("up"), nb::arg("shoe"), nb::arg("s17"),
+        nb::arg("total"), nb::arg("soft"), "Hit, from the hand kept for this request.");
+  m.def("double_down", &bjcore::kept_double, nb::arg("up"), nb::arg("shoe"), nb::arg("s17"),
+        nb::arg("total"), nb::arg("soft"), "Double, from the hand kept for this request.");
+  m.def(
+      "action_values",
+      [](int up, const bjcore::Counts& shoe, bool s17, int total, bool soft) {
+        const std::array<double, 3> v = bjcore::kept_action_values(up, shoe, s17, total, soft);
+        return nb::make_tuple(v[0], v[1], v[2]);
+      },
+      nb::arg("up"), nb::arg("shoe"), nb::arg("s17"), nb::arg("total"), nb::arg("soft"),
+      "Stand, hit and double in that order, from the hand kept for this request.");
+
+  m.def(
+      "kept_stats",
+      []() {
+        nb::dict out;
+        for (const auto& [name, stats] :
+             {std::pair{"dealer", bjcore::kept_dealer_stats()},
+              std::pair{"hand", bjcore::kept_hand_stats()}}) {
+          out[name] = nb::make_tuple(stats.hits, stats.misses, stats.entries, stats.capacity,
+                                     stats.bytes);
+        }
+        return out;
+      },
+      "For each cache: hits, misses, entries, capacity and bytes held.");
+  m.def("clear_kept", &bjcore::clear_kept, "Drop every kept object and reset the counters.");
 
   m.def(
       "composition_table_size",
