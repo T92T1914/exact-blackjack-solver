@@ -1,13 +1,15 @@
 """Time the Python route and the compiled core on the same named requests.
 
-Six requests are timed. Three ask for the dealer distribution after the peek
+Six requests are named. Three ask for the dealer distribution after the peek
 and three ask for the stand, hit and double values of one two card hand, all
 from a fresh six deck shoe less the cards named, under the default rules. No
 split or resplit request is here, because the core holds no split route. The
 Python side calls `bj.dealer` and `bj.ev`, which stay the reference, and the
 core side calls `bj.compiled_core` with the same arguments.
 
-Each request is timed twice on each route.
+A run follows one of two plans.
+
+`routes` times all six requests twice on each route.
 
 * cold. Every Python memo table and everything the core keeps is cleared
   before each timed call, and the clearing is not timed. The process itself is
@@ -16,14 +18,29 @@ Each request is timed twice on each route.
   The Python route answers from its memo tables and the core from the dealer
   problem or the hand it kept from the first call.
 
+On a dealer request both routes check and normalize their arguments on every
+call. On a hand request only the core's route does, because the Python side
+calls the private functions of `bj.ev` directly.
+
+`checks` times the three hand requests warm on three routes, so that one
+comparison makes the same checks on both sides. `python` is the hand route
+above. `native` calls the core's own function with arguments the wrapper
+prepared once before the timing, so like the Python route it checks nothing
+when it is timed. `core` goes through the wrapper as above. Python over native
+compares the two lookups, and core over native is what the wrapper's checks
+cost. `native` runs between the other two, so both of its comparisons ran in
+blocks next to each other. Python over core repeats the warm comparison of
+the `routes` plan in the same session.
+
 pyperf runs every one of these in its own worker processes and calibrates the
-loop count. The results file keeps each process's values, the values both
-routes returned and the ratio of mean times with a bootstrap interval over the
+loop count. The results file keeps each process's values, the values every
+route returned and the ratio of mean times with a bootstrap interval over the
 process means. It keeps no host name and no path. The numbers describe one
 machine in one session and nothing wider.
 
     python -m pip install -r requirements-bench.txt ./compiled_core
     python tools/compiled_benchmark.py --results timings.json
+    python tools/compiled_benchmark.py --plan checks --results checks.json
     python tools/compiled_benchmark.py --check
     python tools/compiled_benchmark.py --check --results docs/compiled-benchmark-results.json
 
@@ -35,9 +52,13 @@ recomputes every summary from the saved samples and every saved value from the
 Python reference, and with the core installed it compares the core with the
 saved values too.
 
-Two runs are saved. `docs/compiled-benchmark-results.json` is the first, from
+Three runs are saved. `docs/compiled-benchmark-results.json` is the first, from
 before the core kept anything between calls, and the check reads it with
-`--results`. `RESULTS` is the newer run, with the core keeping its tables.
+`--results`. `RESULTS` is the second, with the core keeping its tables. Both
+follow the `routes` plan in schema 1. `CHECKS_RESULTS` follows the `checks`
+plan. A new run of either plan is saved in schema 2, which names its plan and
+the two routes of each comparison, and adds the difference of the two means
+with its interval.
 """
 from __future__ import annotations
 
@@ -49,6 +70,7 @@ import random
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
@@ -62,12 +84,17 @@ from bj.core import DOUBLE, HIT, STAND, STANDARD, fresh_shoe, hand_total, remove
 RESULTS = ROOT / 'docs/compiled-benchmark-kept-tables.json'
 #: The first run, before the core kept anything between calls.
 FIRST_RESULTS = ROOT / 'docs/compiled-benchmark-results.json'
-SCHEMA = 1
+#: The run of the hand requests with the same checks on both sides.
+CHECKS_RESULTS = ROOT / 'docs/compiled-benchmark-hand-checks.json'
+#: Schema 1 is the `routes` plan with Python over core rows. A new run writes schema 2.
+SCHEMA = 2
 DECKS = 6
 #: A difference above this between a route and a saved value is a failure.
 TOLERANCE = 1e-12
 ROUTES = ('python', 'core')
 STATES = ('cold', 'warm')
+#: The core's own function, called with arguments the wrapper prepared before the timing.
+NATIVE = 'native'
 
 #: Fewer processes than this is not the run this file describes.
 PROCESSES = 20
@@ -89,6 +116,33 @@ REQUESTS = {
     'hard 16 against ten': ('T', ('T', '6')),
     'soft 18 against 9': ('9', ('A', '7')),
 }
+HANDS = tuple(name for name, (_up, cards) in REQUESTS.items() if cards is not None)
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What one run times and what it compares, for every request it names."""
+
+    requests: tuple[str, ...]
+    #: (route, state) in the order the run times them.
+    cells: tuple[tuple[str, str], ...]
+    #: (state, numerator route, denominator route), one comparison row each.
+    pairs: tuple[tuple[str, str, str], ...]
+
+    @property
+    def routes(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(route for route, _state in self.cells))
+
+
+PLANS = {
+    'routes': Plan(tuple(REQUESTS), tuple((r, s) for r in ROUTES for s in STATES),
+                   tuple((s, 'python', 'core') for s in STATES)),
+    'checks': Plan(HANDS, (('python', 'warm'), (NATIVE, 'warm'), ('core', 'warm')),
+                   (('warm', 'python', NATIVE), ('warm', 'python', 'core'),
+                    ('warm', 'core', NATIVE))),
+}
+#: The only plan a schema 1 file can follow.
+SCHEMA_1_PLAN = 'routes'
 
 SETTINGS_KEYS = ('processes', 'values', 'warmups', 'min_time_seconds')
 SAMPLE_KEYS = ('loops', 'processes')
@@ -109,15 +163,33 @@ def describe(name: str) -> dict:
 
 
 def call(name: str, route: str):
-    """A function of no arguments that makes one request on one route."""
+    """A function of no arguments that makes one request on one route.
+
+    The arguments are made here, once, and only the returned function is timed.
+    The native route has a hand request only.
+    """
     up, cards = REQUESTS[name]
     shoe = remove_cards(fresh_shoe(DECKS), (up,) + (cards or ()))
     if cards is None:
+        if route == NATIVE:
+            raise ValueError('the native route times hand requests only')
         module = dealer if route == 'python' else compiled_core
         return lambda: module.dealer_distribution(up, shoe, STANDARD)
     total, soft = hand_total(cards)
     if route == 'core':
         return lambda: compiled_core.action_values(total, soft, up, shoe, STANDARD)
+    if route == NATIVE:
+        # The arguments `compiled_core.action_values` checks and passes on, and
+        # the same dict it returns, with the checks made before the timing.
+        arguments = compiled_core._hand(total, soft, up, shoe, STANDARD)
+        native = compiled_core._native.action_values
+
+        def run():
+            stand, hit, double = native(*arguments)
+            return {STAND: stand, HIT: hit, DOUBLE: double}
+        return run
+    if route != 'python':
+        raise ValueError(f'no route {route!r}')
     s17 = STANDARD.s17
     return lambda: {STAND: ev._stand_ev(total, up, shoe, s17),
                     HIT: ev._hit_ev(total, soft, up, shoe, s17),
@@ -179,38 +251,69 @@ def mean(values) -> float:
     return math.fsum(values) / len(values)
 
 
-def compare(python_runs: list[list[float]], core_runs: list[list[float]]) -> dict:
-    """Mean seconds per call on each route, their ratio and its interval.
+def compare_pair(numerator_runs: list[list[float]], denominator_runs: list[list[float]]) -> dict:
+    """Mean seconds per call on two routes, their ratio and difference, and intervals.
 
-    The ratio is the Python mean over the core mean, so a ratio above one means
-    the core took less time. The interval is a percentile bootstrap. Each
-    resample draws process means with replacement, separately for each route,
-    and takes the ratio of their means. It covers the spread between the worker
+    The ratio is the numerator mean over the denominator mean, and the
+    difference is the numerator mean less the denominator mean. The intervals
+    are a percentile bootstrap. Each resample draws process means with
+    replacement, separately for each route, and takes the ratio and the
+    difference of their means. They cover the spread between the worker
     processes of one session and nothing else.
     """
-    python = [mean(run) for run in python_runs]
-    core = [mean(run) for run in core_runs]
+    top = [mean(run) for run in numerator_runs]
+    bottom = [mean(run) for run in denominator_runs]
     draw = random.Random(SEED)
-    ratios = sorted(
-        mean(draw.choices(python, k=len(python))) / mean(draw.choices(core, k=len(core)))
-        for _ in range(RESAMPLES))
+    ratios, differences = [], []
+    for _ in range(RESAMPLES):
+        a = mean(draw.choices(top, k=len(top)))
+        b = mean(draw.choices(bottom, k=len(bottom)))
+        ratios.append(a / b)
+        differences.append(a - b)
+    ratios.sort()
+    differences.sort()
     tail = (1.0 - CONFIDENCE) / 2.0
+    low, high = round(tail * (RESAMPLES - 1)), round((1.0 - tail) * (RESAMPLES - 1))
     return {
-        'python_mean_seconds': mean(python),
-        'core_mean_seconds': mean(core),
-        'ratio': mean(python) / mean(core),
-        'ratio_low': ratios[round(tail * (RESAMPLES - 1))],
-        'ratio_high': ratios[round((1.0 - tail) * (RESAMPLES - 1))],
+        'numerator_mean_seconds': mean(top),
+        'denominator_mean_seconds': mean(bottom),
+        'ratio': mean(top) / mean(bottom),
+        'ratio_low': ratios[low],
+        'ratio_high': ratios[high],
+        'difference_seconds': mean(top) - mean(bottom),
+        'difference_low': differences[low],
+        'difference_high': differences[high],
     }
 
 
-def comparisons(samples: dict) -> list[dict]:
+def compare(python_runs: list[list[float]], core_runs: list[list[float]]) -> dict:
+    """Python over core as a schema 1 row holds it: the means, the ratio and its interval.
+
+    A ratio above one means the core took less time. The resamples are the
+    ones `compare_pair` draws, in the same order.
+    """
+    row = compare_pair(python_runs, core_runs)
+    return {
+        'python_mean_seconds': row['numerator_mean_seconds'],
+        'core_mean_seconds': row['denominator_mean_seconds'],
+        'ratio': row['ratio'],
+        'ratio_low': row['ratio_low'],
+        'ratio_high': row['ratio_high'],
+    }
+
+
+def comparisons(samples: dict, plan: str = SCHEMA_1_PLAN, schema: int = 1) -> list[dict]:
+    """One row for each request of the plan and each of its pairs, in that order."""
     rows = []
-    for name in REQUESTS:
-        for state in STATES:
-            python = samples[sample_key(name, 'python', state)]['processes']
-            core = samples[sample_key(name, 'core', state)]['processes']
-            rows.append({'request': name, 'state': state, **compare(python, core)})
+    for name in PLANS[plan].requests:
+        for state, top, bottom in PLANS[plan].pairs:
+            a = samples[sample_key(name, top, state)]['processes']
+            b = samples[sample_key(name, bottom, state)]['processes']
+            if schema == 1:
+                rows.append({'request': name, 'state': state, **compare(a, b)})
+            else:
+                rows.append({'request': name, 'state': state, 'numerator': top,
+                             'denominator': bottom, **compare_pair(a, b)})
     return rows
 
 
@@ -224,10 +327,17 @@ def check(data: dict) -> list[str]:
     problems = []
     expected_keys = {'schema', 'source_revision', 'recorded_utc', 'machine', 'software',
                      'settings', 'requests', 'samples', 'interval', 'comparisons'}
+    schema = data.get('schema')
+    if schema not in (1, SCHEMA):
+        return [f'schema {schema!r} is neither 1 nor {SCHEMA}']
+    if schema != 1:
+        expected_keys.add('plan')
     if set(data) != expected_keys:
         return [f'top level keys differ: {sorted(set(data) ^ expected_keys)}']
-    if data['schema'] != SCHEMA:
-        return [f'schema {data["schema"]!r} is not {SCHEMA}']
+    plan_name = SCHEMA_1_PLAN if schema == 1 else data['plan']
+    if plan_name not in PLANS:
+        return [f'no plan {plan_name!r}']
+    plan = PLANS[plan_name]
     revision = data['source_revision']
     if not (isinstance(revision, str) and len(revision) == 40
             and set(revision) <= set('0123456789abcdef')):
@@ -245,26 +355,31 @@ def check(data: dict) -> list[str]:
         problems.append('the interval settings differ from this script')
 
     names = [entry.get('name') for entry in data['requests']]
-    if names != list(REQUESTS):
+    if names != list(plan.requests):
         return problems + [f'the request set differs: {names}']
+    compiled = [route for route in plan.routes if route != 'python']
     for entry in data['requests']:
         name = entry['name']
         saved = entry.get('values', {})
         if {k: v for k, v in entry.items() if k != 'values'} != describe(name):
             problems.append(f'{name}: the saved request differs from this script')
-        if set(saved) != set(ROUTES):
-            problems.append(f'{name}: values for both routes are needed')
+        if set(saved) != set(plan.routes):
+            problems.append(f'{name}: values for every route of the plan are needed')
             continue
         try:
-            require_close(saved['core'], saved['python'], f'{name}, saved core against Python')
+            for route in compiled:
+                require_close(saved[route], saved['python'],
+                              f'{name}, saved {route} against Python')
             require_close(values_of(name, 'python'), saved['python'], f'{name}, Python now')
             if compiled_core.available():
-                require_close(values_of(name, 'core'), saved['python'], f'{name}, core now')
+                for route in compiled:
+                    require_close(values_of(name, route), saved['python'],
+                                  f'{name}, {route} now')
         except ValueError as error:
             problems.append(str(error))
 
     samples = data['samples']
-    wanted = {sample_key(n, r, s) for n in REQUESTS for r in ROUTES for s in STATES}
+    wanted = {sample_key(n, r, s) for n in plan.requests for r, s in plan.cells}
     if set(samples) != wanted:
         return problems + [f'the sample set differs: {sorted(set(samples) ^ wanted)}']
     for key, sample in samples.items():
@@ -282,7 +397,7 @@ def check(data: dict) -> list[str]:
         return problems
 
     found = data['comparisons']
-    fresh = comparisons(samples)
+    fresh = comparisons(samples, plan_name, schema)
     if len(found) != len(fresh):
         return [f'{len(found)} comparisons against {len(fresh)}']
     for saved, row in zip(found, fresh):
@@ -346,6 +461,7 @@ def collect(benchmarks: dict, args, revision: str, saved_values: dict, build: di
     }
     return {
         'schema': SCHEMA,
+        'plan': args.plan,
         'source_revision': revision,
         'recorded_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
         'machine': {**{key: seen.get(key, unknown) for key in MACHINE_KEYS},
@@ -353,11 +469,17 @@ def collect(benchmarks: dict, args, revision: str, saved_values: dict, build: di
         'software': software,
         'settings': {'processes': args.processes, 'values': args.values,
                      'warmups': args.warmups, 'min_time_seconds': args.min_time},
-        'requests': [{**describe(name), 'values': saved_values[name]} for name in REQUESTS],
+        'requests': [{**describe(name), 'values': saved_values[name]}
+                     for name in PLANS[args.plan].requests],
         'samples': samples,
         'interval': interval_settings(),
-        'comparisons': comparisons(samples),
+        'comparisons': comparisons(samples, args.plan, SCHEMA),
     }
+
+
+def pass_plan(command: list[str], args) -> None:
+    """Give each worker process the plan, so it times the same benchmarks in the same order."""
+    command.extend(('--plan', args.plan))
 
 
 def run_benchmarks(argv: list[str]) -> int:
@@ -366,11 +488,15 @@ def run_benchmarks(argv: list[str]) -> int:
     except ImportError:
         raise SystemExit('pyperf is not installed, see requirements-bench.txt') from None
 
-    runner = pyperf.Runner(processes=PROCESSES, values=VALUES, warmups=WARMUPS)
+    runner = pyperf.Runner(processes=PROCESSES, values=VALUES, warmups=WARMUPS,
+                           add_cmdline_args=pass_plan)
     runner.argparser.add_argument('--results', type=Path, help='where to save the results file')
+    runner.argparser.add_argument('--plan', choices=list(PLANS), default=SCHEMA_1_PLAN,
+                                  help='what to time, see the docstring')
     args = runner.parse_args(argv)
     if not compiled_core.available():
         raise SystemExit('the compiled core is not installed')
+    plan = PLANS[args.plan]
 
     if not args.worker:
         if args.results is None or args.results.exists() or not args.results.parent.is_dir():
@@ -385,16 +511,17 @@ def run_benchmarks(argv: list[str]) -> int:
             raise SystemExit('commit the source first, the results name one revision')
         revision = git('rev-parse', 'HEAD')
         saved_values = {}
-        for name in REQUESTS:
-            saved_values[name] = {route: values_of(name, route) for route in ROUTES}
-            require_close(saved_values[name]['core'], saved_values[name]['python'], name)
+        for name in plan.requests:
+            saved_values[name] = {route: values_of(name, route) for route in plan.routes}
+            for route in plan.routes:
+                require_close(saved_values[name][route], saved_values[name]['python'],
+                              f'{name}, {route}')
 
     benchmarks = {}
-    for name in REQUESTS:
-        for route in ROUTES:
-            for state in STATES:
-                key = sample_key(name, route, state)
-                benchmarks[key] = runner.bench_time_func(key, TIMERS[state], name, route)
+    for name in plan.requests:
+        for route, state in plan.cells:
+            key = sample_key(name, route, state)
+            benchmarks[key] = runner.bench_time_func(key, TIMERS[state], name, route)
 
     if args.worker:
         return 0
@@ -422,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
     for problem in problems:
         print(problem, file=sys.stderr)
     if not problems:
-        core = 'both routes' if compiled_core.available() else 'the Python route only'
+        core = 'every route' if compiled_core.available() else 'the Python route only'
         print(f'{args.results.name}: {len(data["samples"])} sample sets and '
               f'{len(data["comparisons"])} comparisons check out, values compared on {core}')
     return 1 if problems else 0
