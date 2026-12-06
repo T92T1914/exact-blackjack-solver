@@ -467,7 +467,8 @@ against the Python route within 1e-12. In one saved run on one desktop, Python
 took 28 to 66 times as long as the core on six cold requests, and on the same
 requests repeated the core took longer on all six, by less than 5 percent on the
 dealer and about 7 times as long on the hands, where only the core's route
-checks its arguments.
+checks its arguments, and a later run of the repeated hands with those checks
+left out on both routes had Python taking 3.3 to 3.4 times as long as the core.
 
 ## The chart the solver derives
 

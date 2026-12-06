@@ -15,6 +15,7 @@ PAGE = (ROOT / 'docs/compiled-core.md').read_text(encoding='utf-8')
 README = (ROOT / 'README.md').read_text(encoding='utf-8')
 SAVED = json.loads(bench.RESULTS.read_text(encoding='utf-8'))
 FIRST = json.loads(bench.FIRST_RESULTS.read_text(encoding='utf-8'))
+CHECKS = json.loads(bench.CHECKS_RESULTS.read_text(encoding='utf-8'))
 
 
 def duration(seconds: float) -> str:
@@ -54,7 +55,7 @@ def test_the_page_names_the_recorded_machine_and_software():
     software = SAVED['software']
     for text in (
             f'revision `{SAVED["source_revision"][:7]}`',
-            f'I rebuilt the core from `{SAVED["source_revision"][:7]}` right before this run.',
+            f'I rebuilt the core from `{SAVED["source_revision"][:7]}` right before the second run',
             SAVED['machine']['cpu_model_name'].replace(' 8-Core Processor', ''),
             f'{SAVED["machine"]["cpu_count"]} logical processors',
             f'CPython {software["python_version"].split()[0]}',
@@ -99,10 +100,13 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
     assert {round(share) for share in hands} == {7}
     low = round(min(row['ratio'] for row in cold))
     high = round(max(row['ratio'] for row in cold))
+    unchecked = [row['ratio'] for row in checks_rows('python', 'native')]
     sentence = (f'Python took {low} to {high} times as long as the core on six cold requests, '
                 'and on the same requests repeated the core took longer on all six, by less '
                 'than 5 percent on the dealer and about 7 times as long on the hands, where '
-                "only the core's route checks its arguments.")
+                "only the core's route checks its arguments, and a later run of the repeated "
+                'hands with those checks left out on both routes had Python taking '
+                f'{min(unchecked):.1f} to {max(unchecked):.1f} times as long as the core.')
     readme = re.sub(r'\s+', ' ', README)
     assert sentence in readme
     # The extension's finish line allows the README at most two sentences on the core.
@@ -142,8 +146,74 @@ def test_the_page_compares_this_run_with_the_first():
             f'{ratio(max(row["ratio"] for row in first_warm))},',
             f'its slowest warm core mean, on a hand, was {duration(slowest["core_mean_seconds"])}.',
             f'In this run the slowest warm core mean was {duration(now)}.',
-            f'its means in this run were {round(100 * min(lower))} to {round(100 * max(lower))} '
-            'percent below those of the first run'):
+            f'its means in the second run were {round(100 * min(lower))} to '
+            f'{round(100 * max(lower))} percent below those of the first run'):
+        assert text in page, text
+
+
+def checks_rows(numerator: str, denominator: str) -> list[dict]:
+    """The rows of the hand checks run for one pair of routes, in request order."""
+    rows = [row for row in CHECKS['comparisons']
+            if (row['numerator'], row['denominator']) == (numerator, denominator)]
+    assert [row['request'] for row in rows] == list(bench.HANDS)
+    return rows
+
+
+def test_the_hand_checks_run_follows_the_checks_plan_on_the_same_desktop():
+    assert (CHECKS['schema'], CHECKS['plan']) == (bench.SCHEMA, 'checks')
+    for key in ('machine', 'software', 'settings', 'interval'):
+        assert CHECKS[key] == SAVED[key], key
+    assert CHECKS['source_revision'] not in (SAVED['source_revision'], FIRST['source_revision'])
+    page = re.sub(r'\s+', ' ', PAGE)
+    for text in (
+            f'A third run, recorded at revision `{CHECKS["source_revision"][:7]}` on the same '
+            'desktop with the same software and settings,',
+            f'and from `{CHECKS["source_revision"][:7]}` right before the third.'):
+        assert text in page, text
+
+
+def test_the_hand_checks_tables_are_the_saved_comparisons():
+    section = PAGE.split('## The hands with the same checks on both routes\n', 1)[1]
+    section = section.split('\n## ', 1)[0]
+    tables = [line for line in section.splitlines() if line.startswith('| ')]
+    core = {row['request']: row for row in checks_rows('core', 'native')}
+    first = [f'| {row["request"]} | {duration(row["numerator_mean_seconds"])} '
+             f'| {duration(row["denominator_mean_seconds"])} '
+             f'| {duration(core[row["request"]]["numerator_mean_seconds"])} '
+             f'| {ratio(row["ratio"])} | {ratio(row["ratio_low"])} to {ratio(row["ratio_high"])} |'
+             for row in checks_rows('python', 'native')]
+    second = [f'| {row["request"]} | {duration(row["difference_seconds"])} '
+              f'| {duration(row["difference_low"])} to {duration(row["difference_high"])} '
+              f'| {100 * row["difference_seconds"] / row["numerator_mean_seconds"]:.1f} percent |'
+              for row in checks_rows('core', 'native')]
+    assert tables == ['| Request | Python | Native | Core | Ratio | Range |', *first,
+                      '| Request | Checks | Range | Share of the core\'s time |', *second]
+
+
+def test_the_hand_checks_sentences_hold_in_every_comparison():
+    unchecked = checks_rows('python', 'native')
+    checked = checks_rows('python', 'core')
+    cost = checks_rows('core', 'native')
+    # The core took less time on every hand once neither route checked.
+    assert all(row['ratio_low'] > 1 for row in unchecked)
+    # Through the wrapper it still took more, as in the second run.
+    assert all(row['ratio_high'] < 1 for row in checked)
+    # The checks cost more than the whole gap, so they are all of it.
+    assert all(row['difference_low'] > -wrapped['difference_seconds']
+               for row, wrapped in zip(cost, checked))
+    shares = [row['difference_seconds'] / row['numerator_mean_seconds'] for row in cost]
+    kept = [row['ratio'] for row in comparisons(SAVED, 'warm')
+            if row['request'] in bench.HANDS]
+    page = re.sub(r'\s+', ' ', PAGE)
+    for text in (
+            f'With neither route checking, Python took {min(r["ratio"] for r in unchecked):.1f} '
+            f'to {max(r["ratio"] for r in unchecked):.1f} times as long as the core on all '
+            'three hands.',
+            f"The core's route through the wrapper spent {100 * min(shares):.1f} to "
+            f'{100 * max(shares):.1f} percent of its time on the checks.',
+            f'Python over core in this run was {ratio(min(r["ratio"] for r in checked))} to '
+            f'{ratio(max(r["ratio"] for r in checked))}, near the {ratio(min(kept))} to '
+            f'{ratio(max(kept))} of the run above.'):
         assert text in page, text
 
 

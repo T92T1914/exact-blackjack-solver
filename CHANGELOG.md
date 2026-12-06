@@ -19,6 +19,10 @@ reports is `bj.__version__`.
   to the next, with `kept_info` and `clear_kept` in `bj/compiled_core.py`,
   `tests/test_compiled_kept_tables.py`, and a second saved run in
   `docs/compiled-benchmark-kept-tables.json` (#92).
+* `tools/compiled_benchmark.py --plan checks` times the three hand requests
+  again, warm, with the core's own function called past the wrapper's checks,
+  so both routes skip them, and a third saved run in
+  `docs/compiled-benchmark-hand-checks.json` (#93).
 * `bj/cli.py`: the command line, with `--table` (the basic strategy chart the
   solver derives, as Markdown), `--decks`, `--h17` and `--no-das`.
 * `bj/chart.py`: renders a chart as Markdown and parses one back, so the chart
