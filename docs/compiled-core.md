@@ -207,7 +207,7 @@ routes. It is saved in
    `_double_ev` and checks nothing.
 2. Native calls the core's own `action_values` with the arguments the wrapper
    checked and converted once, before the timing, and builds the same dict
-   the wrapper returns. Like the Python route, it checks nothing while it is
+   the wrapper returns. It makes none of the wrapper's checks while it is
    timed.
 3. Core is the hand route above, through the wrapper, which checks and
    converts its arguments on every call.
@@ -224,7 +224,9 @@ above.
 | soft 18 against 9 | 638 ns | 192 ns | 4.37 us | 3.32 | 3.24 to 3.41 |
 
 The checks are the core's mean less the native mean, with the same bootstrap
-over the difference, and the share is that difference over the core's mean.
+over the difference, so they hold everything the wrapper does in Python before
+the native call, its own function calls included. The share is that
+difference over the core's mean.
 
 | Request | Checks | Range | Share of the core's time |
 |---|---|---|---|
@@ -234,17 +236,19 @@ over the difference, and the share is that difference over the core's mean.
 
 With neither route checking, Python took 3.3 to 3.4 times as long as the core
 on all three hands. The core's route through the wrapper spent 95.5 to 95.6
-percent of its time on the checks. Without them the core took less time than
-Python, so the checks are the whole of its gap on the warm hands above. Python
-over core in this run was 0.146 to 0.153, near the 0.145 to 0.148 of the run
-above.
+percent of its time on the checks. In this run the checks took longer than the
+whole gap between the core's route and Python's, so without them the core took
+less time. Python over core in this run was 0.146 to 0.153, near the 0.145 to
+0.148 of the run above.
 
 This run has limits of its own, besides those below.
 
 1. Native skips only the checks the wrapper makes in Python. It still pays for
-   nanobind converting its arguments and for the tuple it returns, and the
-   Python route still hashes its arguments for its memo tables. Neither number
-   is the lookup alone.
+   nanobind checking and converting its arguments and for the tuple it
+   returns, and the Python route still hashes its arguments for its memo
+   tables. Both are timed through a small Python function that builds the same
+   dict, a cost that both means share and that pulls the ratio toward 1.
+   Neither number is the lookup alone.
 2. The routes do different work on a repeat. Python makes three memo lookups
    and works the stand value out again from the kept dealer distribution. The
    core finds one kept hand and returns all three values from it. The ratio

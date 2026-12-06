@@ -104,9 +104,10 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
     sentence = (f'Python took {low} to {high} times as long as the core on six cold requests, '
                 'and on the same requests repeated the core took longer on all six, by less '
                 'than 5 percent on the dealer and about 7 times as long on the hands, where '
-                "only the core's route checks its arguments, and a later run of the repeated "
-                'hands with those checks left out on both routes had Python taking '
-                f'{min(unchecked):.1f} to {max(unchecked):.1f} times as long as the core.')
+                "only the core's route checks its arguments, and in a later run that made "
+                'those checks before the timing, Python took '
+                f"{min(unchecked):.1f} to {max(unchecked):.1f} times as long as the core's own "
+                'function on the repeated hands.')
     readme = re.sub(r'\s+', ' ', README)
     assert sentence in readme
     # The extension's finish line allows the README at most two sentences on the core.

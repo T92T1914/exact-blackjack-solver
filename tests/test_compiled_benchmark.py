@@ -14,9 +14,12 @@ route is faster.
 """
 from __future__ import annotations
 
+import argparse
 import copy
 import json
 import os
+import sys
+import types
 
 import pytest
 
@@ -275,6 +278,40 @@ def test_every_worker_is_told_the_plan():
     command = ['python', 'tools/compiled_benchmark.py', '--worker']
     bench.pass_plan(command, type('Args', (), {'plan': 'checks'})())
     assert command[-2:] == ['--plan', 'checks']
+
+
+class _Runner:
+    """Stands in for `pyperf.Runner` in a worker, recording what the script asks of it."""
+
+    made: list = []
+
+    def __init__(self, **options):
+        self.options = options
+        self.argparser = argparse.ArgumentParser()
+        self.argparser.add_argument('--worker', action='store_true')
+        self.timed: list[tuple] = []
+        _Runner.made.append(self)
+
+    def parse_args(self, argv):
+        return self.argparser.parse_args(argv)
+
+    def bench_time_func(self, key, timer, *arguments):
+        self.timed.append((key, timer, arguments))
+
+
+@pytest.mark.parametrize('plan', list(bench.PLANS))
+def test_a_worker_gets_the_plan_and_times_its_benchmarks_in_order(monkeypatch, plan):
+    # pyperf picks a worker's benchmark by its position, so a worker that built
+    # another plan's list would time the wrong request under the right name.
+    _Runner.made.clear()
+    monkeypatch.setitem(sys.modules, 'pyperf', types.SimpleNamespace(Runner=_Runner))
+    monkeypatch.setattr(bench.compiled_core, 'available', lambda: True)
+    assert bench.run_benchmarks(['--worker', '--plan', plan]) == 0
+    runner, = _Runner.made
+    assert runner.options['add_cmdline_args'] is bench.pass_plan
+    expected = [(bench.sample_key(name, route, state), bench.TIMERS[state], (name, route))
+                for name in bench.PLANS[plan].requests for route, state in bench.PLANS[plan].cells]
+    assert runner.timed == expected
 
 
 def test_the_native_route_has_no_dealer_request():
