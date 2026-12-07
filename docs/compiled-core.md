@@ -1,6 +1,6 @@
 # Compiled core
 
-[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The benchmark](../tools/compiled_benchmark.py)
+[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The hand checks run](compiled-benchmark-hand-checks.json) | [The benchmark](../tools/compiled_benchmark.py)
 
 I wrote part of the default model again in C++ to see what it buys and to have
 a second implementation that has to match the first. The core holds the dealer
@@ -186,7 +186,8 @@ On the cold requests the core took less time than Python on all six. On the
 warm requests it took more on all six. On the dealer requests the core's mean
 was 3.5 to 4.9 percent above Python's. On the hands it was 6.7 to 6.9 times
 Python's, and there only the core's route checks its arguments, so this run
-cannot say how much of that gap is the lookup itself.
+cannot say how much of that gap is the lookup itself. The section after this
+one times the hands again with the checks left out on both routes.
 
 The first run, at `24ed41d`, timed the core before it kept anything. It is
 saved in [compiled-benchmark-results.json](compiled-benchmark-results.json).
@@ -195,13 +196,77 @@ Its cold ratios ran from 32.5 to 80.1. Its warm ratios ran from 0.0000249 to
 warm core mean, on a hand, was 36.3 ms. In this run the slowest warm core mean
 was 4.63 us.
 
+## The hands with the same checks on both routes
+
+A third run, recorded at revision `0aec87f` on the same desktop with the same
+software and settings, times the three hand requests again, warm, on three
+routes. It is saved in
+[compiled-benchmark-hand-checks.json](compiled-benchmark-hand-checks.json).
+
+1. Python is the hand route above. It calls `_stand_ev`, `_hit_ev` and
+   `_double_ev` and checks nothing.
+2. Native calls the core's own `action_values` with the arguments the wrapper
+   checked and converted once, before the timing, and builds the same dict
+   the wrapper returns. It makes none of the wrapper's checks while it is
+   timed.
+3. Core is the hand route above, through the wrapper, which checks and
+   converts its arguments on every call.
+
+They ran in that order for each hand, so native ran next to each of the
+routes it is compared with. The ratio is mean Python time over mean native
+time, so above 1 means the core took less. The range is the same bootstrap as
+above.
+
+| Request | Python | Native | Core | Ratio | Range |
+|---|---|---|---|---|---|
+| hard 5 against 2 | 639 ns | 192 ns | 4.33 us | 3.33 | 3.27 to 3.39 |
+| hard 16 against ten | 648 ns | 191 ns | 4.23 us | 3.39 | 3.28 to 3.55 |
+| soft 18 against 9 | 638 ns | 192 ns | 4.37 us | 3.32 | 3.24 to 3.41 |
+
+The checks are the core's mean less the native mean, with the same bootstrap
+over the difference, so they hold everything the wrapper does in Python before
+the native call, its own function calls included. The share is that
+difference over the core's mean.
+
+| Request | Checks | Range | Share of the core's time |
+|---|---|---|---|
+| hard 5 against 2 | 4.14 us | 4.1 us to 4.17 us | 95.6 percent |
+| hard 16 against ten | 4.04 us | 3.97 us to 4.12 us | 95.5 percent |
+| soft 18 against 9 | 4.18 us | 4.11 us to 4.27 us | 95.6 percent |
+
+With neither route checking, Python took 3.3 to 3.4 times as long as the core
+on all three hands. The core's route through the wrapper spent 95.5 to 95.6
+percent of its time on the checks. In this run the checks took longer than the
+whole gap between the core's route and Python's, so without them the core took
+less time. Python over core in this run was 0.146 to 0.153, near the 0.145 to
+0.148 of the run above.
+
+This run has limits of its own, besides those below.
+
+1. Native skips only the checks the wrapper makes in Python. It still pays for
+   nanobind checking and converting its arguments and for the tuple it
+   returns, and the Python route still hashes its arguments for its memo
+   tables. Both are timed through a small Python function that builds the same
+   dict, a cost that both means share and that pulls the ratio toward 1.
+   Neither number is the lookup alone.
+2. The routes do different work on a repeat. Python makes three memo lookups
+   and works the stand value out again from the kept dealer distribution. The
+   core finds one kept hand and returns all three values from it. The ratio
+   compares the two routes as they are built.
+3. Native is a route for the benchmark. A caller of `bj.compiled_core` pays
+   for the checks on every call, so the core route above is what that caller
+   sees.
+4. The dealer requests were not timed this way. Both dealer routes check and
+   normalize their arguments on every call, and this run does not say how much
+   of their time that takes.
+
 ## What the timings do not show
 
-1. They are one run on one desktop in one session. pyperf warned during the run
-   that results may be unstable. I did not tune or isolate the machine, and
-   other work may have been running. The Python code is the same at both
-   revisions, yet its means in this run were 13 to 30 percent below those of
-   the first run, which shows how far two runs on this desktop can differ.
+1. Each run is one session on one desktop. pyperf warned during each run that
+   results may be unstable. I did not tune or isolate the machine, and other
+   work may have been running. The Python code is the same at all three
+   revisions, yet its means in the second run were 13 to 30 percent below those
+   of the first run, which shows how far two runs on this desktop can differ.
 2. The range covers the spread between worker processes. The processes for one
    route ran as a block, so it does not cover drift between blocks, other days
    or other machines.
@@ -217,14 +282,20 @@ was 4.63 us.
    in its cache. A cache is searched in order, and no timing here shows the
    cost of a search through 64 objects.
 7. The benchmark cannot tell whether an installed binary came from the revision
-   it records. I rebuilt the core from `f37fec1` right before this run.
+   it records. I rebuilt the core from `f37fec1` right before the second run
+   and from `0aec87f` right before the third.
 
 `python tools/compiled_benchmark.py --check` rebuilds the ratios and ranges
 from the saved samples and compares the saved values with the Python reference.
-It does not time anything. To record a run of your own, build the core again,
-then:
+It does not time anything. `--results` points it at another saved run, such as
+`docs/compiled-benchmark-hand-checks.json`. To record a run of your own, build
+the core again, then:
 
 ```sh
 python -m pip install -r requirements-bench.txt
 python tools/compiled_benchmark.py --results timings.json
+python tools/compiled_benchmark.py --plan checks --results checks.json
 ```
+
+The first command times the six requests on both routes. The second times the
+three hands on the Python, native and core routes.
