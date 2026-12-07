@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
-from bj import calculation as calc, ev, replay
+from bj import __version__, calculation as calc, ev, replay
 from bj import _calculation_process as transport
 
 FIXTURE = Path(__file__).parent / 'fixtures/saved-decision-v1-7a38141.json'
@@ -25,7 +25,11 @@ def saved():
     raw = FIXTURE.read_bytes()
     assert hashlib.sha256(raw).hexdigest() == (
         '28a9fdc931f8c6fdb19b099218d4204d45522dee86d6b936c6ea7016d648a4f1')
-    return json.loads(raw)
+    # The fixture keeps the version that made it. A completed calculation must
+    # come from the running package, so a stand in worker returns that one.
+    record = json.loads(raw)
+    record['package']['version'] = __version__
+    return record
 
 
 def request():
@@ -326,6 +330,18 @@ def test_original_action_boundary_preserves_real_controls_and_refuses_extra_valu
             calc._validated_decision(calc._json_bytes(altered), captured,
                                      message['request_sha256'], code, selected)
     assert calc._json_bytes(decision) == before
+
+
+def test_a_record_from_another_package_version_is_not_published(tmp_path):
+    def older(payload, *args):
+        outcome = success(payload, *args)
+        message = json.loads(outcome['stdout'])
+        message['decision']['package']['version'] = '0.1.0'
+        return {**outcome, 'stdout': calc._json_bytes(message)}
+
+    result = run(tmp_path, worker=older)
+    assert result['status'] == 'worker_failed'
+    assert not (tmp_path / 'attempt/result').exists()
 
 
 def test_complete_record_is_committed_separately_from_request_and_receipt(tmp_path):
