@@ -7,6 +7,12 @@ reports is `bj.__version__`.
 
 ## [Unreleased]
 
+### Added
+* `tools/compiled_benchmark.py --plan dealer-checks` times the three dealer
+  requests warm on four routes, so that one comparison has neither side check
+  its arguments and two others show what the checks cost. The fourth saved run
+  is `docs/compiled-benchmark-dealer-checks.json` (#94).
+
 ## [0.2.0], 2026-12-07
 
 ### Added
@@ -27,10 +33,6 @@ reports is `bj.__version__`.
   `docs/compiled-benchmark-hand-checks.json`. A new run of either plan is
   saved in schema 2, which names its plan and the two routes of each
   comparison and adds the difference of the means (#93).
-* `tools/compiled_benchmark.py --plan dealer-checks` times the three dealer
-  requests warm on four routes, so that one comparison has neither side check
-  its arguments and two others show what the checks cost. The fourth saved run
-  is `docs/compiled-benchmark-dealer-checks.json` (#94).
 * `bj/cli.py`: the command line, with `--table` (the basic strategy chart the
   solver derives, as Markdown), `--decks`, `--h17` and `--no-das`.
 * `bj/chart.py`: renders a chart as Markdown and parses one back, so the chart
