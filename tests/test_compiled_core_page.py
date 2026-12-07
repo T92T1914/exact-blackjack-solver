@@ -16,6 +16,7 @@ README = (ROOT / 'README.md').read_text(encoding='utf-8')
 SAVED = json.loads(bench.RESULTS.read_text(encoding='utf-8'))
 FIRST = json.loads(bench.FIRST_RESULTS.read_text(encoding='utf-8'))
 CHECKS = json.loads(bench.CHECKS_RESULTS.read_text(encoding='utf-8'))
+DEALER = json.loads(bench.DEALER_CHECKS_RESULTS.read_text(encoding='utf-8'))
 
 
 def duration(seconds: float) -> str:
@@ -101,13 +102,15 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
     low = round(min(row['ratio'] for row in cold))
     high = round(max(row['ratio'] for row in cold))
     unchecked = [row['ratio'] for row in checks_rows('python', 'native')]
+    slower = dealer_lookup_slowdown()
     sentence = (f'Python took {low} to {high} times as long as the core on six cold requests, '
                 'and on the same requests repeated the core took longer on all six, by less '
                 'than 5 percent on the dealer and about 7 times as long on the hands, where '
-                "only the core's route checks its arguments, and in a later run that made "
+                "only the core's route checks its arguments, and in later runs that made "
                 'those checks before the timing, Python took '
                 f"{min(unchecked):.1f} to {max(unchecked):.1f} times as long as the core's own "
-                'function on the repeated hands.')
+                'function on the repeated hands, while on the repeated dealer requests that '
+                f"function took {min(slower):.1f} to {max(slower):.1f} times as long as Python's.")
     readme = re.sub(r'\s+', ' ', README)
     assert sentence in readme
     # The extension's finish line allows the README at most two sentences on the core.
@@ -169,7 +172,7 @@ def test_the_hand_checks_run_follows_the_checks_plan_on_the_same_desktop():
     for text in (
             f'A third run, recorded at revision `{CHECKS["source_revision"][:7]}` on the same '
             'desktop with the same software and settings,',
-            f'and from `{CHECKS["source_revision"][:7]}` right before the third.'):
+            f'from `{CHECKS["source_revision"][:7]}` right before the third'):
         assert text in page, text
 
 
@@ -215,6 +218,82 @@ def test_the_hand_checks_sentences_hold_in_every_comparison():
             f'Python over core in this run was {ratio(min(r["ratio"] for r in checked))} to '
             f'{ratio(max(r["ratio"] for r in checked))}, near the {ratio(min(kept))} to '
             f'{ratio(max(kept))} of the run above.'):
+        assert text in page, text
+
+
+def dealer_rows(numerator: str, denominator: str) -> list[dict]:
+    """The rows of the dealer checks run for one pair of routes, in request order."""
+    rows = [row for row in DEALER['comparisons']
+            if (row['numerator'], row['denominator']) == (numerator, denominator)]
+    assert [row['request'] for row in rows] == list(bench.DEALERS)
+    return rows
+
+
+def dealer_lookup_slowdown() -> list[float]:
+    """Mean native time over mean unchecked time for each dealer request."""
+    return [row['denominator_mean_seconds'] / row['numerator_mean_seconds']
+            for row in dealer_rows('unchecked', 'native')]
+
+
+def test_the_dealer_checks_run_is_check_clean_and_from_the_same_desktop():
+    assert bench.check(DEALER) == []
+    assert (DEALER['schema'], DEALER['plan']) == (bench.SCHEMA, 'dealer-checks')
+    for key in ('machine', 'software', 'settings', 'interval'):
+        assert DEALER[key] == SAVED[key], key
+    revision = DEALER['source_revision']
+    assert revision not in {run['source_revision'] for run in (FIRST, SAVED, CHECKS)}
+    page = re.sub(r'\s+', ' ', PAGE)
+    for text in (
+            f'A fourth run, recorded at revision `{revision[:7]}` on the same desktop with the '
+            'same software and settings,',
+            f'and from `{revision[:7]}` right before the fourth.'):
+        assert text in page, text
+
+
+def test_the_dealer_checks_tables_are_the_saved_comparisons():
+    section = PAGE.split('## The dealer requests with the same checks on both routes\n', 1)[1]
+    section = section.split('\n## ', 1)[0]
+    tables = [line for line in section.splitlines() if line.startswith('| ')]
+    first = [f'| {row["request"]} | {duration(row["numerator_mean_seconds"])} '
+             f'| {duration(row["denominator_mean_seconds"])} | {ratio(row["ratio"])} '
+             f'| {ratio(row["ratio_low"])} to {ratio(row["ratio_high"])} |'
+             for row in dealer_rows('unchecked', 'native')]
+    second = [
+        f'| {python["request"]} | {duration(python["numerator_mean_seconds"])} '
+        f'| {duration(core["numerator_mean_seconds"])} '
+        f'| {duration(python["difference_seconds"])} '
+        f'| {duration(python["difference_low"])} to {duration(python["difference_high"])} '
+        f'| {duration(core["difference_seconds"])} '
+        f'| {duration(core["difference_low"])} to {duration(core["difference_high"])} |'
+        for python, core in zip(dealer_rows('python', 'unchecked'), dealer_rows('core', 'native'))]
+    assert tables == [
+        '| Request | Unchecked | Native | Ratio | Range |', *first,
+        '| Request | Python | Core | Python checks | Range | Core checks | Range |', *second]
+
+
+def test_the_dealer_checks_sentences_hold_in_every_comparison():
+    # The Python lookup took less time on every dealer request once neither side checked.
+    assert all(row['ratio_high'] < 1 for row in dealer_rows('unchecked', 'native'))
+    wrapped = dealer_rows('python', 'core')
+    assert all(row['ratio_high'] < 1 for row in wrapped)
+    slower = dealer_lookup_slowdown()
+    shares = {pair: [100 * row['difference_seconds'] / row['numerator_mean_seconds']
+                     for row in dealer_rows(*pair)]
+              for pair in (('python', 'unchecked'), ('core', 'native'))}
+    python, core = shares.values()
+    assert min(python + core) > 95  # what "nearly all" stands for
+    above = [100 * (row['denominator_mean_seconds'] / row['numerator_mean_seconds'] - 1)
+             for row in wrapped]
+    page = re.sub(r'\s+', ' ', PAGE)
+    for text in (
+            f"With neither route checking, the core's function took {min(slower):.1f} to "
+            f"{max(slower):.1f} times as long as Python's on all three dealer requests.",
+            f'The checks took {min(python):.1f} to {max(python):.1f} percent of the time of the '
+            f'public Python function and {min(core):.1f} to {max(core):.1f} percent of the core '
+            "route's time,",
+            f'Python over core in this run was {ratio(min(r["ratio"] for r in wrapped))} to '
+            f'{ratio(max(r["ratio"] for r in wrapped))}, which puts the core\'s mean '
+            f"{min(above):.1f} to {max(above):.1f} percent above Python's."):
         assert text in page, text
 
 

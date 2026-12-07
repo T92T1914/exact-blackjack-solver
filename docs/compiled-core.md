@@ -1,6 +1,6 @@
 # Compiled core
 
-[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The hand checks run](compiled-benchmark-hand-checks.json) | [The benchmark](../tools/compiled_benchmark.py)
+[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The hand checks run](compiled-benchmark-hand-checks.json) | [The dealer checks run](compiled-benchmark-dealer-checks.json) | [The benchmark](../tools/compiled_benchmark.py)
 
 I wrote part of the default model again in C++ to see what it buys and to have
 a second implementation that has to match the first. The core holds the dealer
@@ -186,8 +186,9 @@ On the cold requests the core took less time than Python on all six. On the
 warm requests it took more on all six. On the dealer requests the core's mean
 was 3.5 to 4.9 percent above Python's. On the hands it was 6.7 to 6.9 times
 Python's, and there only the core's route checks its arguments, so this run
-cannot say how much of that gap is the lookup itself. The section after this
-one times the hands again with the checks left out on both routes.
+cannot say how much of that gap is the lookup itself. The two sections after
+this one time the hands and then the dealer requests again with the checks left
+out on both routes.
 
 The first run, at `24ed41d`, timed the core before it kept anything. It is
 saved in [compiled-benchmark-results.json](compiled-benchmark-results.json).
@@ -256,16 +257,76 @@ This run has limits of its own, besides those below.
 3. Native is a route for the benchmark. A caller of `bj.compiled_core` pays
    for the checks on every call, so the core route above is what that caller
    sees.
-4. The dealer requests were not timed this way. Both dealer routes check and
-   normalize their arguments on every call, and this run does not say how much
-   of their time that takes.
+4. This run does not time the dealer requests. The next section does.
+
+## The dealer requests with the same checks on both routes
+
+A fourth run, recorded at revision `eda7ab5` on the same desktop with the same
+software and settings, times the three dealer requests again, warm, on four
+routes. It is saved in
+[compiled-benchmark-dealer-checks.json](compiled-benchmark-dealer-checks.json).
+
+1. Python is `bj.dealer.dealer_distribution`, the dealer route above. It checks
+   and normalizes its arguments on every call.
+2. Unchecked calls `_distribution`, the memoized function behind it, with the
+   arguments normalized once, before the timing.
+3. Native calls the core's own `dealer_distribution` with the arguments the
+   wrapper's helpers checked and converted once, before the timing.
+4. Core is the dealer route above, through the wrapper, which checks and
+   converts its arguments on every call.
+
+They ran in that order for each upcard. The ratio is mean unchecked time over
+mean native time, so above 1 means the core took less. The range is the same
+bootstrap as above.
+
+| Request | Unchecked | Native | Ratio | Range |
+|---|---|---|---|---|
+| dealer ace up | 85.8 ns | 139 ns | 0.618 | 0.608 to 0.626 |
+| dealer six up | 91.1 ns | 139 ns | 0.655 | 0.641 to 0.666 |
+| dealer ten up | 86.4 ns | 140 ns | 0.616 | 0.608 to 0.625 |
+
+The checks on each side are the public function's mean less the mean of the
+function behind it, with the same bootstrap over the difference. The Python
+checks are Python less unchecked and the core checks are core less native.
+
+| Request | Python | Core | Python checks | Range | Core checks | Range |
+|---|---|---|---|---|---|---|
+| dealer ace up | 3.8 us | 4.04 us | 3.72 us | 3.69 us to 3.74 us | 3.9 us | 3.86 us to 3.96 us |
+| dealer six up | 3.92 us | 4.09 us | 3.83 us | 3.79 us to 3.87 us | 3.95 us | 3.93 us to 3.98 us |
+| dealer ten up | 3.82 us | 3.98 us | 3.73 us | 3.71 us to 3.75 us | 3.84 us | 3.81 us to 3.86 us |
+
+With neither route checking, the core's function took 1.5 to 1.6 times as long
+as Python's on all three dealer requests. So the Python lookup was the faster
+one here, the reverse of the hands. I have not measured why. A repeat in Python
+is one memo lookup that returns the tuple it kept. The core's function converts
+its arguments, finds its kept problem and builds a new tuple. On a hand Python
+has more to do on a repeat, as the section above says.
+
+The checks took 97.7 to 97.7 percent of the time of the public Python
+function and 96.5 to 96.6 percent of the core route's time, so on both
+routes a repeated dealer request was nearly all argument checking. Python over
+core in this run was 0.941 to 0.96, which puts the core's mean 4.2 to
+6.2 percent above Python's.
+
+This run has limits of its own, besides those below.
+
+1. Native skips only the checks the wrapper makes in Python. It still pays for
+   nanobind checking and converting its arguments, and the unchecked route
+   still hashes its arguments for its memo table. Both are timed through the
+   same small Python function that passes the prepared arguments, a cost that
+   both means share and that pulls the ratio toward 1. Neither number is the
+   lookup alone.
+2. Native and unchecked are routes for the benchmark. A caller of either public
+   function pays for its checks on every call.
+3. One request repeats in each process, so the core's cache holds one problem
+   and Python's table one entry for it.
 
 ## What the timings do not show
 
 1. Each run is one session on one desktop. pyperf warned during each run that
    results may be unstable. I did not tune or isolate the machine, and other
-   work may have been running. The Python code is the same at all three
-   revisions, yet its means in the second run were 13 to 30 percent below those
+   work may have been running. The code of the Python route is the same at all
+   four revisions, yet its means in the second run were 13 to 30 percent below those
    of the first run, which shows how far two runs on this desktop can differ.
 2. The range covers the spread between worker processes. The processes for one
    route ran as a block, so it does not cover drift between blocks, other days
@@ -282,8 +343,9 @@ This run has limits of its own, besides those below.
    in its cache. A cache is searched in order, and no timing here shows the
    cost of a search through 64 objects.
 7. The benchmark cannot tell whether an installed binary came from the revision
-   it records. I rebuilt the core from `f37fec1` right before the second run
-   and from `0aec87f` right before the third.
+   it records. I rebuilt the core from `f37fec1` right before the second run,
+   from `0aec87f` right before the third and from `eda7ab5` right before the
+   fourth.
 
 `python tools/compiled_benchmark.py --check` rebuilds the ratios and ranges
 from the saved samples and compares the saved values with the Python reference.
@@ -295,7 +357,9 @@ the core again, then:
 python -m pip install -r requirements-bench.txt
 python tools/compiled_benchmark.py --results timings.json
 python tools/compiled_benchmark.py --plan checks --results checks.json
+python tools/compiled_benchmark.py --plan dealer-checks --results dealer.json
 ```
 
 The first command times the six requests on both routes. The second times the
-three hands on the Python, native and core routes.
+three hands on the Python, native and core routes. The third times the three
+dealer requests on the Python, unchecked, native and core routes.

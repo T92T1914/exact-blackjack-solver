@@ -1,12 +1,13 @@
 """The saved timing results and the check that reads them.
 
 `tools/compiled_benchmark.py` times the Python route and the compiled core and
-saves every sample. Three runs are saved, the first from before the core kept
-anything between calls, the second with the core keeping its tables, and the
-third timing the hands with and without the core's checks. These tests run the
-check mode on all three files, change one thing at a time in a copy of the
-second and of the third and expect the check to notice, and run each timer for
-one loop. They need neither pyperf nor the core. With the core installed the
+saves every sample. Four runs are saved, the first from before the core kept
+anything between calls, the second with the core keeping its tables, the third
+timing the hands with and without the core's checks and the fourth the dealer
+requests with and without the checks of either route. These tests run the check
+mode on all four files, change one thing at a time in a copy of the second,
+third and fourth and expect the check to notice, and run each timer for one
+loop. They need neither pyperf nor the core. With the core installed the
 check also compares its values with the saved ones, and the tests check that a
 cold call starts with nothing kept, a warm one answers from what was kept, and
 the native route makes no check while it is timed. No test asserts that either
@@ -71,6 +72,31 @@ def test_the_hand_checks_run_covers_the_hands_on_three_routes(checks):
         for top, bottom in (('python', 'native'), ('python', 'core'), ('core', 'native'))]
     for sample in checks['samples'].values():
         assert len(sample['processes']) >= bench.PROCESSES
+
+
+def test_check_mode_passes_on_the_dealer_checks_run(capsys):
+    assert bench.main(['--check', '--results', str(bench.DEALER_CHECKS_RESULTS)]) == 0, \
+        capsys.readouterr().err
+
+
+def _lost_unchecked_set(data):
+    del data['samples'][bench.sample_key('dealer six up', 'unchecked', 'warm')]
+
+
+def _wrong_unchecked_value(data):
+    data['requests'][0]['values']['unchecked'][0] += 1e-9
+
+
+def _hands_plan(data):
+    data['plan'] = 'checks'
+
+
+@pytest.mark.parametrize('change', [_lost_unchecked_set, _wrong_unchecked_value, _hands_plan],
+                         ids=lambda change: change.__name__.strip('_'))
+def test_check_mode_notices_a_changed_dealer_checks_file(change):
+    data = json.loads(bench.DEALER_CHECKS_RESULTS.read_text(encoding='utf-8'))
+    change(data)
+    assert bench.check(data)
 
 
 @pytest.mark.parametrize('path', [bench.RESULTS, bench.FIRST_RESULTS], ids=['kept', 'first'])
