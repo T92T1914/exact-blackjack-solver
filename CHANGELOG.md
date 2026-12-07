@@ -7,6 +7,8 @@ reports is `bj.__version__`.
 
 ## [Unreleased]
 
+## [0.2.0], 2026-12-07
+
 ### Added
 * `pyproject.toml`: `pip install -e .` installs the package and a `bj-advise`
   command. The pytest and ruff configuration live there too.
@@ -66,6 +68,14 @@ reports is `bj.__version__`.
   card counts, so it reaches the full six deck shoe. It recomputes the 45
   published cells and every bounded example request, and
   `docs/rational-cross-check.md` records the largest differences (#72).
+* `tools/rational_named_shoes.py`: every two card hand that is not a natural
+  on five named small shoes against exact fractions, for stand, hit, double
+  and the two hand split of a pair, with the saved table in
+  `docs/rational-named-shoes-results.json` and its refusals and capped cells
+  kept as such (#82).
+* `tools/published_resplit_comparison.py`: the one deck split and resplit study
+  cells beside the published values of Nairn (arXiv:1909.13710), for dealer up
+  cards 2 to 9, explained in `docs/published-resplit-comparison.md` (#83).
 * `bj-advise` state options: `--unseen` and `--unseen-counts` for an explicit
   remaining shoe, `--split-hand` and `--hand-count` for a hand inside a split
   round (#25, #32), `--max-hands` (#33), `--no-double` and `--no-split` (#34),

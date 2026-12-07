@@ -253,6 +253,11 @@ def test_current_controls_match_existing_engine_for_retained_split_case(
 def test_default_and_explicit_true_records_keep_immutable_version_one_bytes():
     fixture = Path(__file__).parent / 'fixtures/saved-decision-v1-7a38141.json'
     expected = fixture.read_text(encoding='utf-8').rstrip('\n')
+    # Only the package version may differ from the fixture, which keeps the one
+    # that made it.
+    made_by = '"version": "0.1.0"'
+    assert expected.count(made_by) == 1
+    expected = expected.replace(made_by, f'"version": "{__version__}"')
     args = ('T,4', 'T')
     state = {'shoe': _shoe(('2', '3', '7', '8', '9', 'T'))}
     assert record.decision_json(*args, **state) == expected
