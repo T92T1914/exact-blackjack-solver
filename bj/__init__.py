@@ -34,4 +34,4 @@ number they supplied is reproduced in tests/, so nothing here depends on
 having them.  "The original table" and "the original game" are that table.
 """
 
-__version__ = '0.1.0'
+__version__ = '0.2.0'
