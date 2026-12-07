@@ -7,7 +7,7 @@ split or resplit request is here, because the core holds no split route. The
 Python side calls `bj.dealer` and `bj.ev`, which stay the reference, and the
 core side calls `bj.compiled_core` with the same arguments.
 
-A run follows one of two plans.
+A run follows one of three plans.
 
 `routes` times all six requests twice on each route.
 
@@ -32,6 +32,18 @@ cost. `native` runs between the other two, so both of its comparisons ran in
 blocks next to each other. Python over core repeats the warm comparison of
 the `routes` plan in the same session.
 
+`dealer-checks` does the same for the three dealer requests, warm, on four
+routes, because both dealer routes of the `routes` plan check their arguments.
+`python` is the public `bj.dealer.dealer_distribution`. `unchecked` calls
+`bj.dealer._distribution`, the memoized function behind it, with arguments
+normalized once before the timing. `native` calls the core's own function with
+arguments the wrapper's helpers prepared once, and `core` goes through the
+wrapper. Unchecked over native compares the two lookups with neither side
+checking. Core over native is what the wrapper's checks cost, and python over
+unchecked is what the public Python function's checks cost. Each of those
+three comparisons ran in blocks next to each other. Python over core repeats
+the warm comparison of the `routes` plan.
+
 pyperf runs every one of these in its own worker processes and calibrates the
 loop count. The results file keeps each process's values, the values every
 route returned and the ratio of mean times with a bootstrap interval over the
@@ -41,6 +53,7 @@ machine in one session and nothing wider.
     python -m pip install -r requirements-bench.txt ./compiled_core
     python tools/compiled_benchmark.py --results timings.json
     python tools/compiled_benchmark.py --plan checks --results checks.json
+    python tools/compiled_benchmark.py --plan dealer-checks --results dealer.json
     python tools/compiled_benchmark.py --check
     python tools/compiled_benchmark.py --check --results docs/compiled-benchmark-results.json
 
@@ -52,13 +65,13 @@ recomputes every summary from the saved samples and every saved value from the
 Python reference, and with the core installed it compares the core with the
 saved values too.
 
-Three runs are saved. `docs/compiled-benchmark-results.json` is the first, from
+Four runs are saved. `docs/compiled-benchmark-results.json` is the first, from
 before the core kept anything between calls, and the check reads it with
 `--results`. `RESULTS` is the second, with the core keeping its tables. Both
 follow the `routes` plan in schema 1. `CHECKS_RESULTS` follows the `checks`
-plan. A new run of either plan is saved in schema 2, which names its plan and
-the two routes of each comparison, and adds the difference of the two means
-with its interval.
+plan and `DEALER_CHECKS_RESULTS` the `dealer-checks` plan. A new run of any
+plan is saved in schema 2, which names its plan and the two routes of each
+comparison, and adds the difference of the two means with its interval.
 """
 from __future__ import annotations
 
@@ -78,7 +91,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from bj import caches, compiled_core, dealer, ev  # noqa: E402
-from bj.core import DOUBLE, HIT, STAND, STANDARD, fresh_shoe, hand_total, remove_cards  # noqa: E402
+from bj.core import (  # noqa: E402
+    DOUBLE, HIT, RANK_INDEX, STAND, STANDARD, fresh_shoe, hand_total, normalize, normalize_shoe,
+    remove_cards)
 
 #: The run with the core keeping its tables between calls, which the check reads by default.
 RESULTS = ROOT / 'docs/compiled-benchmark-kept-tables.json'
@@ -86,6 +101,8 @@ RESULTS = ROOT / 'docs/compiled-benchmark-kept-tables.json'
 FIRST_RESULTS = ROOT / 'docs/compiled-benchmark-results.json'
 #: The run of the hand requests with the same checks on both sides.
 CHECKS_RESULTS = ROOT / 'docs/compiled-benchmark-hand-checks.json'
+#: The run of the dealer requests with the same checks on both sides.
+DEALER_CHECKS_RESULTS = ROOT / 'docs/compiled-benchmark-dealer-checks.json'
 #: Schema 1 is the `routes` plan with Python over core rows. A new run writes schema 2.
 SCHEMA = 2
 DECKS = 6
@@ -95,6 +112,8 @@ ROUTES = ('python', 'core')
 STATES = ('cold', 'warm')
 #: The core's own function, called with arguments the wrapper prepared before the timing.
 NATIVE = 'native'
+#: The memoized dealer function, called with arguments normalized before the timing.
+UNCHECKED = 'unchecked'
 
 #: Fewer processes than this is not the run this file describes.
 PROCESSES = 20
@@ -117,6 +136,7 @@ REQUESTS = {
     'soft 18 against 9': ('9', ('A', '7')),
 }
 HANDS = tuple(name for name, (_up, cards) in REQUESTS.items() if cards is not None)
+DEALERS = tuple(name for name in REQUESTS if name not in HANDS)
 
 
 @dataclass(frozen=True)
@@ -140,6 +160,11 @@ PLANS = {
     'checks': Plan(HANDS, (('python', 'warm'), (NATIVE, 'warm'), ('core', 'warm')),
                    (('warm', 'python', NATIVE), ('warm', 'python', 'core'),
                     ('warm', 'core', NATIVE))),
+    'dealer-checks': Plan(
+        DEALERS,
+        (('python', 'warm'), (UNCHECKED, 'warm'), (NATIVE, 'warm'), ('core', 'warm')),
+        (('warm', UNCHECKED, NATIVE), ('warm', 'python', 'core'), ('warm', 'core', NATIVE),
+         ('warm', 'python', UNCHECKED))),
 }
 #: The only plan a schema 1 file can follow.
 SCHEMA_1_PLAN = 'routes'
@@ -166,15 +191,27 @@ def call(name: str, route: str):
     """A function of no arguments that makes one request on one route.
 
     The arguments are made here, once, and only the returned function is timed.
-    The native route has a hand request only.
+    The unchecked route has a dealer request only, because the Python side of a
+    hand request already checks nothing.
     """
     up, cards = REQUESTS[name]
     shoe = remove_cards(fresh_shoe(DECKS), (up,) + (cards or ()))
     if cards is None:
-        if route == NATIVE:
-            raise ValueError('the native route times hand requests only')
-        module = dealer if route == 'python' else compiled_core
-        return lambda: module.dealer_distribution(up, shoe, STANDARD)
+        if route in ('python', 'core'):
+            module = dealer if route == 'python' else compiled_core
+            return lambda: module.dealer_distribution(up, shoe, STANDARD)
+        # The arguments each public function checks and passes on, after the
+        # peek, with the checks made before the timing.
+        if route == UNCHECKED:
+            function = dealer._distribution
+            arguments = (normalize(up), normalize_shoe(shoe), bool(STANDARD.s17), True)
+        elif route == NATIVE:
+            function = compiled_core._core().dealer_distribution
+            arguments = (RANK_INDEX[normalize(up)], compiled_core._counts(shoe),
+                         bool(STANDARD.s17), True)
+        else:
+            raise ValueError(f'no route {route!r}')
+        return lambda: function(*arguments)
     total, soft = hand_total(cards)
     if route == 'core':
         return lambda: compiled_core.action_values(total, soft, up, shoe, STANDARD)
@@ -357,7 +394,7 @@ def check(data: dict) -> list[str]:
     names = [entry.get('name') for entry in data['requests']]
     if names != list(plan.requests):
         return problems + [f'the request set differs: {names}']
-    compiled = [route for route in plan.routes if route != 'python']
+    others = [route for route in plan.routes if route != 'python']
     for entry in data['requests']:
         name = entry['name']
         saved = entry.get('values', {})
@@ -367,12 +404,12 @@ def check(data: dict) -> list[str]:
             problems.append(f'{name}: values for every route of the plan are needed')
             continue
         try:
-            for route in compiled:
+            for route in others:
                 require_close(saved[route], saved['python'],
                               f'{name}, saved {route} against Python')
             require_close(values_of(name, 'python'), saved['python'], f'{name}, Python now')
-            if compiled_core.available():
-                for route in compiled:
+            for route in others:
+                if route == UNCHECKED or compiled_core.available():
                     require_close(values_of(name, route), saved['python'],
                                   f'{name}, {route} now')
         except ValueError as error:
