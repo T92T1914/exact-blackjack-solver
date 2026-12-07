@@ -302,9 +302,9 @@ is one memo lookup that returns the tuple it kept. The core's function converts
 its arguments, finds its kept problem and builds a new tuple. On a hand Python
 has more to do on a repeat, as the section above says.
 
-The checks took 97.7 to 97.7 percent of the time of the public Python
-function and 96.5 to 96.6 percent of the core route's time, so on both
-routes a repeated dealer request was nearly all argument checking. Python over
+The checks took 97.7 percent of the time of the public Python function on
+all three requests and 96.5 to 96.6 percent of the core route's time, so on
+both routes a repeated dealer request was nearly all argument checking. Python over
 core in this run was 0.941 to 0.96, which puts the core's mean 4.2 to
 6.2 percent above Python's.
 

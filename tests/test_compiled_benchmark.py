@@ -368,6 +368,7 @@ def test_the_unchecked_route_makes_its_checks_before_the_timing(monkeypatch, nam
     run = bench.call(name, 'unchecked')
     for helper in ('normalize', 'normalize_shoe'):
         monkeypatch.setattr(bench.dealer, helper, _refuse)
+        monkeypatch.setattr(bench, helper, _refuse)
     bench.require_close(list(run()), expected, name)
     with pytest.raises(AssertionError, match='inside the timed call'):
         bench.call(name, 'python')()
@@ -489,6 +490,8 @@ def test_the_native_dealer_route_makes_its_checks_before_the_timing(monkeypatch,
     run = bench.call(name, 'native')
     for helper in ('_core', '_counts', 'normalize', 'normalize_shoe'):
         monkeypatch.setattr(compiled_core, helper, _refuse)
+    for helper in ('normalize', 'normalize_shoe'):
+        monkeypatch.setattr(bench, helper, _refuse)
     bench.require_close(list(run()), expected, name)
     with pytest.raises(AssertionError, match='inside the timed call'):
         bench.call(name, 'core')()

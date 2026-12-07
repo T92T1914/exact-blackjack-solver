@@ -106,8 +106,8 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
     sentence = (f'Python took {low} to {high} times as long as the core on six cold requests, '
                 'and on the same requests repeated the core took longer on all six, by less '
                 'than 5 percent on the dealer and about 7 times as long on the hands, where '
-                "only the core's route checks its arguments, and in later runs that made "
-                'those checks before the timing, Python took '
+                "only the core's route checks its arguments, and in later runs where neither "
+                'route checked during the timing, Python took '
                 f"{min(unchecked):.1f} to {max(unchecked):.1f} times as long as the core's own "
                 'function on the repeated hands, while on the repeated dealer requests that '
                 f"function took {min(slower):.1f} to {max(slower):.1f} times as long as Python's.")
@@ -285,11 +285,13 @@ def test_the_dealer_checks_sentences_hold_in_every_comparison():
     above = [100 * (row['denominator_mean_seconds'] / row['numerator_mean_seconds'] - 1)
              for row in wrapped]
     page = re.sub(r'\s+', ' ', PAGE)
+    # One figure, because the three shares round to the same tenth.
+    share, = {f'{value:.1f}' for value in python}
     for text in (
             f"With neither route checking, the core's function took {min(slower):.1f} to "
             f"{max(slower):.1f} times as long as Python's on all three dealer requests.",
-            f'The checks took {min(python):.1f} to {max(python):.1f} percent of the time of the '
-            f'public Python function and {min(core):.1f} to {max(core):.1f} percent of the core '
+            f'The checks took {share} percent of the time of the public Python function on '
+            f'all three requests and {min(core):.1f} to {max(core):.1f} percent of the core '
             "route's time,",
             f'Python over core in this run was {ratio(min(r["ratio"] for r in wrapped))} to '
             f'{ratio(max(r["ratio"] for r in wrapped))}, which puts the core\'s mean '
