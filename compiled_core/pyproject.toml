@@ -8,7 +8,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "exact-blackjack-solver-compiled-core"
-version = "0.1.0"
+version = "0.2.0"
 description = "Optional C++ dealer distribution and stand, hit and double values for exact-blackjack-solver, checked against its Python reference."
 requires-python = ">=3.11"
 license = "MIT"

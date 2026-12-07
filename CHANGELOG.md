@@ -7,6 +7,8 @@ reports is `bj.__version__`.
 
 ## [Unreleased]
 
+## [0.2.0], 2026-12-07
+
 ### Added
 * `pyproject.toml`: `pip install -e .` installs the package and a `bj-advise`
   command. The pytest and ruff configuration live there too.
