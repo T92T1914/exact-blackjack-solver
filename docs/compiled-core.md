@@ -42,6 +42,14 @@ flat array. Every admitted set gets its own slot, so the numbering has no gaps,
 though a calculation does not visit all of them. For a six deck shoe less the
 upcard the table has 658 slots against an ace and 30 against a ten.
 
+Addressing removed cards by their place in an enumeration is not new. Nairn
+(2019) stores the dealer's results for a deck with some cards removed in a table
+and finds each entry from the removed cards put in decreasing order, so the same
+composition always lands on the same slot. His table holds up to a chosen number of
+removed cards, and it serves his split calculation in
+[Exact Calculation of Expected Values for Splitting Pairs in Blackjack](https://arxiv.org/abs/1909.13710).
+The core instead numbers the sets of drawn cards that fit the dealer's hard total budget.
+
 The player's hand works the same way. One flat table holds hit values and one
 holds stand values, both indexed by the cards the player has drawn. Each new
 stand value asks for the dealer distribution of the shoe that hand leaves.
