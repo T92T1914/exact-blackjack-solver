@@ -1,12 +1,13 @@
 """The saved timing results and the check that reads them.
 
 `tools/compiled_benchmark.py` times the Python route and the compiled core and
-saves every sample. Three runs are saved, the first from before the core kept
-anything between calls, the second with the core keeping its tables, and the
-third timing the hands with and without the core's checks. These tests run the
-check mode on all three files, change one thing at a time in a copy of the
-second and of the third and expect the check to notice, and run each timer for
-one loop. They need neither pyperf nor the core. With the core installed the
+saves every sample. Four runs are saved, the first from before the core kept
+anything between calls, the second with the core keeping its tables, the third
+timing the hands with and without the core's checks and the fourth the dealer
+requests with and without the checks of either route. These tests run the check
+mode on all four files, change one thing at a time in a copy of the second,
+third and fourth and expect the check to notice, and run each timer for one
+loop. They need neither pyperf nor the core. With the core installed the
 check also compares its values with the saved ones, and the tests check that a
 cold call starts with nothing kept, a warm one answers from what was kept, and
 the native route makes no check while it is timed. No test asserts that either
@@ -71,6 +72,31 @@ def test_the_hand_checks_run_covers_the_hands_on_three_routes(checks):
         for top, bottom in (('python', 'native'), ('python', 'core'), ('core', 'native'))]
     for sample in checks['samples'].values():
         assert len(sample['processes']) >= bench.PROCESSES
+
+
+def test_check_mode_passes_on_the_dealer_checks_run(capsys):
+    assert bench.main(['--check', '--results', str(bench.DEALER_CHECKS_RESULTS)]) == 0, \
+        capsys.readouterr().err
+
+
+def _lost_unchecked_set(data):
+    del data['samples'][bench.sample_key('dealer six up', 'unchecked', 'warm')]
+
+
+def _wrong_unchecked_value(data):
+    data['requests'][0]['values']['unchecked'][0] += 1e-9
+
+
+def _hands_plan(data):
+    data['plan'] = 'checks'
+
+
+@pytest.mark.parametrize('change', [_lost_unchecked_set, _wrong_unchecked_value, _hands_plan],
+                         ids=lambda change: change.__name__.strip('_'))
+def test_check_mode_notices_a_changed_dealer_checks_file(change):
+    data = json.loads(bench.DEALER_CHECKS_RESULTS.read_text(encoding='utf-8'))
+    change(data)
+    assert bench.check(data)
 
 
 @pytest.mark.parametrize('path', [bench.RESULTS, bench.FIRST_RESULTS], ids=['kept', 'first'])
@@ -314,9 +340,46 @@ def test_a_worker_gets_the_plan_and_times_its_benchmarks_in_order(monkeypatch, p
     assert runner.timed == expected
 
 
-def test_the_native_route_has_no_dealer_request():
-    with pytest.raises(ValueError, match='hand requests only'):
-        bench.call('dealer ace up', 'native')
+def test_the_dealer_checks_plan_times_four_routes_with_each_pair_of_checks_adjacent():
+    plan = bench.PLANS['dealer-checks']
+    assert plan.requests == bench.DEALERS == ('dealer ace up', 'dealer six up', 'dealer ten up')
+    assert plan.cells == (('python', 'warm'), ('unchecked', 'warm'), ('native', 'warm'),
+                          ('core', 'warm'))
+    assert plan.pairs == (('warm', 'unchecked', 'native'), ('warm', 'python', 'core'),
+                          ('warm', 'core', 'native'), ('warm', 'python', 'unchecked'))
+    order = [route for route, _state in plan.cells]
+    for _state, top, bottom in plan.pairs:
+        if (top, bottom) != ('python', 'core'):
+            assert abs(order.index(top) - order.index(bottom)) == 1, (top, bottom)
+
+
+def test_the_unchecked_route_has_no_hand_request():
+    with pytest.raises(ValueError, match='no route'):
+        bench.call('hard 16 against ten', 'unchecked')
+
+
+def _refuse(*_args, **_kwargs):
+    raise AssertionError('a check ran inside the timed call')
+
+
+@pytest.mark.parametrize('name', bench.DEALERS)
+def test_the_unchecked_route_makes_its_checks_before_the_timing(monkeypatch, name):
+    expected = bench.values_of(name, 'python')
+    run = bench.call(name, 'unchecked')
+    for helper in ('normalize', 'normalize_shoe'):
+        monkeypatch.setattr(bench.dealer, helper, _refuse)
+        monkeypatch.setattr(bench, helper, _refuse)
+    bench.require_close(list(run()), expected, name)
+    with pytest.raises(AssertionError, match='inside the timed call'):
+        bench.call(name, 'python')()
+
+
+def test_a_warm_unchecked_call_answers_from_the_entry_the_public_route_uses():
+    caches.clear_all_caches()
+    assert bench.time_warm(3, 'dealer ten up', 'unchecked') > 0
+    bench.call('dealer ten up', 'python')()
+    info = caches.cache_info()['dealer.distribution']
+    assert (info.misses, info.hits) == (1, 4)
 
 
 def test_a_cold_python_call_starts_from_empty_tables():
@@ -401,3 +464,34 @@ def test_the_native_route_makes_its_checks_before_the_timing(monkeypatch):
     bench.require_close([found[bench.STAND], found[bench.HIT], found[bench.DOUBLE]], expected, name)
     with pytest.raises(AssertionError, match='inside the timed call'):
         bench.call('soft 18 against 9', 'core')()
+
+
+@needs_core
+@pytest.mark.parametrize('name', bench.DEALERS)
+def test_the_native_dealer_route_returns_what_the_core_route_returns(name):
+    assert bench.call(name, 'native')() == bench.call(name, 'core')()
+    bench.require_close(bench.values_of(name, 'native'), bench.values_of(name, 'python'), name)
+
+
+@needs_core
+def test_a_warm_native_dealer_call_answers_from_the_problem_the_core_kept():
+    compiled_core.clear_kept()
+    assert bench.time_warm(4, 'dealer six up', 'native') > 0
+    assert _kept_counts() == {'dealer': (4, 1), 'hand': (0, 0)}
+    bench.call('dealer six up', 'core')()
+    assert _kept_counts()['dealer'] == (5, 1)
+    compiled_core.clear_kept()
+
+
+@needs_core
+@pytest.mark.parametrize('name', bench.DEALERS)
+def test_the_native_dealer_route_makes_its_checks_before_the_timing(monkeypatch, name):
+    expected = bench.values_of(name, 'python')
+    run = bench.call(name, 'native')
+    for helper in ('_core', '_counts', 'normalize', 'normalize_shoe'):
+        monkeypatch.setattr(compiled_core, helper, _refuse)
+    for helper in ('normalize', 'normalize_shoe'):
+        monkeypatch.setattr(bench, helper, _refuse)
+    bench.require_close(list(run()), expected, name)
+    with pytest.raises(AssertionError, match='inside the timed call'):
+        bench.call(name, 'core')()

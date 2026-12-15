@@ -7,6 +7,12 @@ reports is `bj.__version__`.
 
 ## [Unreleased]
 
+### Added
+* `tools/compiled_benchmark.py --plan dealer-checks` times the three dealer
+  requests warm on four routes, so that one comparison has neither side check
+  its arguments and two others show what the checks cost. The fourth saved run
+  is `docs/compiled-benchmark-dealer-checks.json` (#94).
+
 ## [0.2.0], 2026-12-07
 
 ### Added
