@@ -237,9 +237,9 @@ test('named model routes expose supported requests and contracts before schema h
   const page=await fixture(t,{viewport:{width:390,height:844}});await ready(page);
   const route=page.locator('#model-route');
   const rows=route.locator('tbody tr');assert.equal(await rows.count(),6);
-  assert.match(await route.textContent(),/original\/default path/i);
-  assert.match(await route.textContent(),/binary floating point, not symbolic fractions/);
-  assert.match(await rows.nth(5).textContent(),/No peek or split/);
+  assert.match(await route.textContent(),/default model/i);
+  assert.match(await route.textContent(),/ordinary floating point numbers, not exact fractions/);
+  assert.match(await rows.nth(5).textContent(),/no peek and no split/);
   const cases=[
     ['calculation-request.json',1,undefined,6,'local-calculation.md'],
     ['common-shoe-request.json',2,'common_shoe_two_hand',7,'common-shoe-calculation.md'],
@@ -268,7 +268,7 @@ test('named model routes expose supported requests and contracts before schema h
   }
   const history=page.locator('#record-inspector details').first();
   assert.equal(await history.getAttribute('open'),null);
-  assert.match(await history.textContent(),/Schema 7 is an original-hand S\/H\/D family, not a split model/);
+  assert.match(await history.textContent(),/Version 7 covers stand, hit and double only/);
   const intro=page.locator('#record-inspector > p').nth(1);
   assert.doesNotMatch(await intro.textContent(),/Schema[s]? [1-7]/);
   for (const mode of ['clair','obscur']) {
@@ -301,7 +301,7 @@ test('same-cap H17 figure keeps source values and both appearance editions',asyn
   assert.equal(data.source.path,'docs/ace-terminal-reuse.md');
   const figure=page.locator('#ace-terminal-figure');
   assert.equal(await figure.locator(`a[href="${data.source.url}"]`).count(),1);
-  assert.match(await figure.textContent(),/one cold completion, not a before\/after timing benchmark/);
+  assert.match(await figure.textContent(),/They come from one run, not from a timing before and after a change/);
   for (const mode of ['clair','obscur']) {
     await page.locator('#appearance').selectOption(mode);
     const image=figure.locator('img:visible');assert.equal(await image.count(),1);
@@ -310,8 +310,8 @@ test('same-cap H17 figure keeps source values and both appearance editions',asyn
     assert.deepEqual(await image.evaluate(e=>[e.naturalWidth,e.naturalHeight]),
       [data.editions[mode].png.width,data.editions[mode].png.height]);
     assert.equal(data.editions[mode].png.height,mode==='clair'?720:912);
-    assert.match(await image.getAttribute('alt'),/82,780 entered states/);
-    assert.match(await image.getAttribute('alt'),/unchanged 100,000-state cap/);
+    assert.match(await image.getAttribute('alt'),/82,780 states/);
+    assert.match(await image.getAttribute('alt'),/under the limit of 100,000 states/);
     for (const format of ['png','svg']) {
       const name=`ace-terminal-reuse-${mode}.${format}`;
       assert.equal(await figure.locator(`a[href="${name}"][download]`).count(),1);
@@ -796,7 +796,7 @@ test('installed H17 ace request and complete saved record remain usable on mobil
   const complete=page.locator('#h17-completion');
   assert.equal(await complete.locator(`a[href="${name}"][download]`).count(),1);
   assert.match(await complete.textContent(),/82,780 states/);
-  assert.match(await complete.textContent(),/100,000-state cap/);
+  assert.match(await complete.textContent(),/limit of 100,000 states/);
   for (const [action,value] of Object.entries(saved.decision.evs)) {
     assert.equal(await complete.locator(`[data-h17-action="${action}"]`).textContent(),String(value));
   }
@@ -1155,7 +1155,7 @@ test('local inspection works when bundled data is unavailable and no-script evid
   const noScript=await fixture(t,{javaScriptEnabled:false,viewport:{width:320,height:700}});
   await noScript.goto(base+'/');
   assert.equal(await noScript.locator('#record-inspector').isVisible(),false);
-  assert.match(await noScript.locator('noscript').allTextContents().then(parts=>parts.join(' ')),/Local saved-record inspection needs JavaScript/);
+  assert.match(await noScript.locator('noscript').allTextContents().then(parts=>parts.join(' ')),/Inspecting a saved record on this page needs JavaScript/);
   assert.equal(await noScript.locator('#composition-figure img:visible').count(),1);
 });
 
@@ -1334,11 +1334,11 @@ test('no JavaScript keeps Obscur, original evidence and model boundaries availab
   await page.locator('#composition-figure img:visible').scrollIntoViewIfNeeded();
   await page.waitForFunction(() => [...document.querySelectorAll('#composition-figure img')]
     .filter(e => getComputedStyle(e).display !== 'none').every(e => e.complete && e.naturalWidth > 0));
-  assert.match(await page.locator('body').textContent(), /The original\/default split path is approximate/);
+  assert.match(await page.locator('body').textContent(), /The default split calculation is an approximation/);
   assert.equal(await page.locator('#model-route').isVisible(),true);
   assert.equal(await page.locator('#h17-completion').isVisible(),true);
   assert.equal(await page.locator('#h17-completion [data-h17-action]').count(),4);
-  assert.match(await page.locator('#model-route').textContent(),/binary floating point, not symbolic fractions/);
+  assert.match(await page.locator('#model-route').textContent(),/ordinary floating point numbers, not exact fractions/);
   assert.equal(await page.locator('a[href="data.json"]').first().isVisible(), true);
   await page.emulateMedia({colorScheme:'light'});
   assert.equal(await background(page), 'rgb(0, 0, 0)');
@@ -1356,7 +1356,7 @@ for (const mode of ['clair','obscur']) test(`${mode} preserves loss values and e
     assert.equal(await page.locator('.metric strong').nth(1).textContent(), hand.values[hand.action].toFixed(6));
     assert.equal(await page.locator('.metric strong').nth(2).textContent(), hand.margin.toFixed(6));
     assert.match(await page.locator('#finding').textContent(), /expected loss/);
-    assert.match(await page.locator('#context').textContent(), /Six decks; visible cards removed/);
+    assert.match(await page.locator('#context').textContent(), /These examples use six decks with the visible cards removed/);
   }
   assert.match(await page.locator('body').textContent(), /per original wager, not win probabilities/);
   assert.equal(await page.locator('#composition-figure img:visible').evaluate(e => getComputedStyle(e).filter), 'none');
