@@ -90,3 +90,6 @@ a:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible,
 .record-table td{font-family:Consolas,monospace}
 @media(max-width:700px){.record-controls{grid-template-columns:1fr}}
 @media(forced-colors:active){#record-inspector fieldset,#record-inspector button,#record-inspector input::file-selector-button{border-color:CanvasText}#record-inspector input:focus-visible{outline-color:Highlight}}
+
+/* Name and one plain sentence come before the links and the appearance control. */
+.masthead{margin-bottom:8px}.project-name{margin:0;font-size:15px;font-weight:700;letter-spacing:.02em}.project-summary{margin:4px 0 16px;max-width:46rem;font-size:19px;line-height:1.5}

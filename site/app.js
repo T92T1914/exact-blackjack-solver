@@ -55,7 +55,7 @@ try {
       $('finding').textContent='The preferred move is '+labels[h.action].toLowerCase()+(h.values[h.action]<0?'. The value still represents an expected loss under these rules.':h.values[h.action]>0?'. The value represents an expected gain under these rules, not a guaranteed outcome.':'. The expected net return is zero under these rules.');
       table(['Action','Expected net return'],Object.entries(h.values).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[labels[k],number(v,6)]),'The margin compares expected returns. It is not a confidence score or win probability.');
     };
-    $('context').textContent=data.rules+'. No new hands are calculated by this static page.';
+    $('context').textContent=(data.rules==='Six decks; visible cards removed; dealer stands on soft 17; peek completed without blackjack; no surrender'?'These examples use six decks with the visible cards removed, a dealer who stands on soft 17, a peek that found no blackjack and no surrender':data.rules)+'. No new hands are calculated by this page.';
   }
   if(update){bindSelection($('choice'),$('example-link'),update);$('interactive').hidden=false;}
 } catch(error) {
