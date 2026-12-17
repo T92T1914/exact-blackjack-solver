@@ -49,11 +49,11 @@ font fallback for other visitors. It does not download fonts.
 Install the reviewed source without a development checkout:
 
 ```sh
-python -m pip install "https://github.com/T92T1914/exact-blackjack-solver/archive/a36be7956c4115093779678aa2c5421256e2ac1e.zip"
+python -m pip install "https://github.com/T92T1914/exact-blackjack-solver/archive/refs/tags/v0.2.0.zip"
 bj-advise T,4 T --unseen 2,3,7,8,9,T --json
 ```
 
-This pins the accepted source rather than a package version label. It requires
+This pins the source of release 0.2.0, the `v0.2.0` tag. It requires
 network access, pip's build support and dependency installation. The installed
 engine needs no account or network connection to calculate a decision. The
 [local calculation guide](docs/local-calculation.md) also describes installation
