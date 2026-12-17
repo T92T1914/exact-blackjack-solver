@@ -19,14 +19,14 @@ reports is `bj.__version__`.
   difference above `1e-12`. `tools/latency_reference.py` writes and checks
   that file. The predicted medians of its timing plans are in
   `docs/compiled-latency-predictions.md`, committed before any timed sample.
-  CI builds it on Linux and Windows and runs its smoke plan.
+  CI builds it on Linux and Windows and runs its smoke plan (#99).
 
 ### Changed
 * The compiled core builds as a static library, `bj_core`, that the Python
   module links. The module is built only under scikit-build-core, as before.
   The library keeps the flags `nanobind_add_module` gave those sources, size
   optimization, no stack protector in Release and hidden symbols, so the
-  module runs the same code.
+  module runs the same code (#99).
 
 ## [0.2.0], 2026-12-07
 
