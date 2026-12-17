@@ -34,8 +34,24 @@ endif()
 add_library(bj_core STATIC src/dealer.cpp src/player.cpp src/kept.cpp)
 target_include_directories(bj_core PUBLIC src)
 target_compile_features(bj_core PUBLIC cxx_std_17)
-# The module is a shared library, so the code it links must be position independent.
-set_target_properties(bj_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# The module is a shared library, so the code it links must be position
+# independent. Before the split these sources were compiled inside the
+# nanobind_add_module target, which hides symbols, optimizes for size in every
+# configuration but Debug and turns the stack protector off in Release and
+# MinSizeRel. The library keeps those flags, so the module runs the same code
+# as before and the harness times that code.
+set_target_properties(bj_core PROPERTIES
+  POSITION_INDEPENDENT_CODE ON
+  CXX_VISIBILITY_PRESET hidden)
+set(BJ_SIZE_CONFIGS "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>,$<CONFIG:RelWithDebInfo>>")
+set(BJ_UNPROTECTED_CONFIGS "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>")
+if(MSVC)
+  target_compile_options(bj_core PRIVATE
+    "$<${BJ_SIZE_CONFIGS}:/Os>" "$<${BJ_UNPROTECTED_CONFIGS}:/GS->")
+else()
+  target_compile_options(bj_core PRIVATE
+    "$<${BJ_SIZE_CONFIGS}:-Os>" "$<${BJ_UNPROTECTED_CONFIGS}:-fno-stack-protector>")
+endif()
 
 # The agreement tests expect the same rounding as Python's floats, one
 # multiply and one add per step. Keep compilers from fusing them, in the core

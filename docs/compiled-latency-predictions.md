@@ -16,9 +16,11 @@ and is not subtracted.
 Cold means that the core's kept tables are cleared before each sample, outside
 the timed region. The processor's caches are not flushed, so a cold sample
 still finds the shoe, the code and much of what the last call touched in them.
-The warm and occupancy plans take 1,000,000 samples a request by default. The
-cold plan stops at 20,000 samples or 10 seconds a request, whichever comes
-first, so the slowest cold request gets a few hundred.
+Its branch predictors have just run the same request, and the allocator mostly
+hands back memory the last call freed, so few pages are new to it. The warm and
+occupancy plans take 1,000,000 samples a request by default. The cold plan
+stops at 20,000 samples, or once 10 seconds have passed and it holds at least
+4,000, enough for an interval on p99.9.
 
 ## What the estimates rest on
 

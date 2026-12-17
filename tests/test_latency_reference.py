@@ -131,6 +131,18 @@ def test_only_the_python_module_build_names_nanobind_or_python():
     assert 'target_link_libraries(bj_latency PRIVATE bj_core)' in harness
 
 
+def test_the_core_library_keeps_the_flags_the_module_target_gave_it():
+    text = (ROOT / 'compiled_core/CMakeLists.txt').read_text(encoding='utf-8')
+    for flag in ('"$<${BJ_SIZE_CONFIGS}:/Os>"', '"$<${BJ_SIZE_CONFIGS}:-Os>"',
+                 '"$<${BJ_UNPROTECTED_CONFIGS}:/GS->"',
+                 '"$<${BJ_UNPROTECTED_CONFIGS}:-fno-stack-protector>"',
+                 'CXX_VISIBILITY_PRESET hidden', 'POSITION_INDEPENDENT_CODE ON',
+                 'target_compile_options(bj_core PUBLIC /fp:precise)',
+                 'target_compile_options(bj_core PUBLIC -ffp-contract=off)'):
+        assert flag in text, flag
+    assert 'nanobind_add_module(_bj_compiled_core STABLE_ABI src/module.cpp)' in text
+
+
 def test_the_predictions_name_every_plan_and_request():
     text = (ROOT / 'docs/compiled-latency-predictions.md').read_text(encoding='utf-8')
     rows = re.findall(r'^\| (overhead|warm|cold|occupancy) \| ([^|]+) \| ([^|]+) \|$', text,

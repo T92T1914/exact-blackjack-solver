@@ -62,7 +62,9 @@ jobs:
   # The native timing harness links the core's static library with no Python
   # or nanobind in the build. This builds it with the two commands at the top
   # of compiled_core/CMakeLists.txt and checks every value it gets from the
-  # core against the Python reference in compiled_core/latency.
+  # core against the Python reference in compiled_core/latency. On Windows the
+  # Visual Studio generator builds Debug when no configuration is named, which
+  # is enough for the smoke plan.
   latency-harness:
     strategy:
       fail-fast: false

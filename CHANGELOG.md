@@ -23,8 +23,10 @@ reports is `bj.__version__`.
 
 ### Changed
 * The compiled core builds as a static library, `bj_core`, that the Python
-  module links. The module is built only under scikit-build-core, as before,
-  and its sources and flags are unchanged.
+  module links. The module is built only under scikit-build-core, as before.
+  The library keeps the flags `nanobind_add_module` gave those sources, size
+  optimization, no stack protector in Release and hidden symbols, so the
+  module runs the same code.
 
 ## [0.2.0], 2026-12-07
 

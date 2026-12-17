@@ -14,7 +14,9 @@
 //   overhead   the clock alone: two reads with nothing between them.
 //   warm       each named request, made once untimed, then timed on repeat.
 //   cold       each named request with everything kept cleared before each
-//              sample. The clearing is not timed.
+//              sample. The clearing is not timed. It stops at --cold-samples,
+//              or once --cold-seconds have passed and it holds at least
+//              --cold-min-samples, enough for an interval on p99.9.
 //   occupancy  the dealer cache filled with 1, 16 and 64 occupancy keys, then a
 //              lookup of one of them in a seeded random order.
 //
@@ -92,6 +94,7 @@ struct Options {
   std::string raw;
   std::size_t samples = 1000000;
   std::size_t cold_samples = 20000;
+  std::size_t cold_min_samples = 4000;
   double cold_seconds = 10.0;
   std::uint64_t seed = 20261217;
 };
@@ -99,14 +102,36 @@ struct Options {
 const char* const kUsage =
     "usage: bj_latency --plan smoke|overhead|warm|cold|occupancy [--reference PATH]\n"
     "                  [--output PATH] [--raw DIR] [--samples N] [--cold-samples N]\n"
-    "                  [--cold-seconds S] [--seed N]\n";
+    "                  [--cold-min-samples N] [--cold-seconds S] [--seed N]\n";
+
+// A command line the harness cannot read. It exits 2 and prints the usage.
+struct Usage : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+// A build or machine the timing plans will not time. It exits 2.
+struct Refusal : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+std::uint64_t whole(const std::string& flag, const std::string& value) {
+  try {
+    std::size_t used = 0;
+    const unsigned long long number = std::stoull(value, &used);
+    if (used == value.size()) {
+      return number;
+    }
+  } catch (const std::exception&) {
+  }
+  throw Usage(flag + " needs a whole number, not " + value);
+}
 
 Options parse(int argc, char** argv) {
   Options options;
   for (int i = 1; i < argc; ++i) {
     const std::string flag = argv[i];
     if (i + 1 >= argc) {
-      throw std::runtime_error("missing a value after " + flag);
+      throw Usage("missing a value after " + flag);
     }
     const std::string value = argv[++i];
     if (flag == "--plan") {
@@ -118,23 +143,32 @@ Options parse(int argc, char** argv) {
     } else if (flag == "--raw") {
       options.raw = value;
     } else if (flag == "--samples") {
-      options.samples = std::stoull(value);
+      options.samples = whole(flag, value);
     } else if (flag == "--cold-samples") {
-      options.cold_samples = std::stoull(value);
+      options.cold_samples = whole(flag, value);
+    } else if (flag == "--cold-min-samples") {
+      options.cold_min_samples = whole(flag, value);
     } else if (flag == "--cold-seconds") {
-      options.cold_seconds = std::stod(value);
+      try {
+        options.cold_seconds = std::stod(value);
+      } catch (const std::exception&) {
+        throw Usage("--cold-seconds needs a number, not " + value);
+      }
     } else if (flag == "--seed") {
-      options.seed = std::stoull(value);
+      options.seed = whole(flag, value);
     } else {
-      throw std::runtime_error("unknown option " + flag);
+      throw Usage("unknown option " + flag);
     }
   }
   const std::vector<std::string> plans = {"smoke", "overhead", "warm", "cold", "occupancy"};
   if (std::find(plans.begin(), plans.end(), options.plan) == plans.end()) {
-    throw std::runtime_error("--plan must be one of smoke, overhead, warm, cold, occupancy");
+    throw Usage("--plan must be one of smoke, overhead, warm, cold, occupancy");
   }
   if (options.samples == 0 || options.cold_samples == 0) {
-    throw std::runtime_error("sample counts must be positive");
+    throw Usage("sample counts must be positive");
+  }
+  if (options.cold_min_samples > options.cold_samples) {
+    throw Usage("--cold-min-samples cannot exceed --cold-samples");
   }
   return options;
 }
@@ -196,9 +230,11 @@ void check(Run& run, const Request& request, const std::array<double, N>& found)
 }
 
 // `prepare(i)` runs before sample i and is not timed. It returns the request
-// to call. `call(request)` is timed.
+// to call. `call(request)` is timed. With `seconds` above zero the run also
+// stops once that much time has passed and it holds `least` samples.
 template <typename Prepare, typename Call>
-void sample(Run& run, std::size_t count, Prepare prepare, Call call, double seconds = 0.0) {
+void sample(Run& run, std::size_t count, Prepare prepare, Call call, double seconds = 0.0,
+            std::size_t least = 0) {
   run.ticks.assign(count, 0);
   const auto started = std::chrono::steady_clock::now();
   std::size_t taken = 0;
@@ -213,8 +249,9 @@ void sample(Run& run, std::size_t count, Prepare prepare, Call call, double seco
     run.ticks[i] = stop - start;
     ++taken;
     check(run, request, result);
-    if (seconds > 0.0 && std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                                       started).count() > seconds) {
+    if (seconds > 0.0 && taken >= least &&
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() >
+            seconds) {
       break;
     }
   }
@@ -284,9 +321,11 @@ std::vector<Run> cold(const std::vector<Request>& all, const Options& options) {
       return *r;
     };
     if (r->dealer) {
-      sample(run, options.cold_samples, prepare, kept_dealer, options.cold_seconds);
+      sample(run, options.cold_samples, prepare, kept_dealer, options.cold_seconds,
+             options.cold_min_samples);
     } else {
-      sample(run, options.cold_samples, prepare, kept_hand, options.cold_seconds);
+      sample(run, options.cold_samples, prepare, kept_hand, options.cold_seconds,
+             options.cold_min_samples);
     }
     runs.push_back(std::move(run));
   }
@@ -506,14 +545,14 @@ int main_plan(const Options& options) {
   }
 
 #if !defined(NDEBUG)
-  throw std::runtime_error("this build has assertions on, so it is not timed; "
-                           "build with --config Release or CMAKE_BUILD_TYPE=Release");
+  throw Refusal("this build has assertions on, so it is not timed. "
+                "Build with --config Release or CMAKE_BUILD_TYPE=Release");
 #endif
   if (!invariant_counter()) {
-    throw std::runtime_error("the counter is not invariant, so its ticks are not timed");
+    throw Refusal("the counter is not invariant, so its ticks are not timed");
   }
   if (options.output.empty()) {
-    throw std::runtime_error("a timing plan needs --output");
+    throw Usage("a timing plan needs --output");
   }
 
   const double rate = ticks_per_second();
@@ -588,11 +627,16 @@ double ticks_per_second(int rounds, std::chrono::milliseconds window) {
 int main(int argc, char** argv) {
   try {
     return bjlatency::main_plan(bjlatency::parse(argc, argv));
-  } catch (const bjlatency::Failure& failure) {
-    std::cerr << "bj_latency: FAILED: " << failure.what() << "\n";
-    return 1;
-  } catch (const std::exception& error) {
-    std::cerr << "bj_latency: " << error.what() << "\n" << bjlatency::kUsage;
+  } catch (const bjlatency::Usage& usage) {
+    std::cerr << "bj_latency: " << usage.what() << "\n" << bjlatency::kUsage;
     return 2;
+  } catch (const bjlatency::Refusal& refusal) {
+    std::cerr << "bj_latency: " << refusal.what() << "\n";
+    return 2;
+  } catch (const std::exception& error) {
+    // A Failure, or anything else that stops a run: the reference file, the
+    // core refusing a request, a results file that cannot be written.
+    std::cerr << "bj_latency: FAILED: " << error.what() << "\n";
+    return 1;
   }
 }

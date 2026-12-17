@@ -2,16 +2,19 @@
 //
 // On x86-64 it reads the time stamp counter with a load fence on each side, so
 // the read cannot start before earlier instructions finish or let later ones
-// start early. Where the counter advances one tick at a time it resolves far
-// finer than the steady clock's 100 ns on Windows, where QueryPerformanceCounter
-// runs at 10 MHz. Some processors advance it in steps of many ticks, so the
+// start early. On AMD processors the fence holds later instructions back only
+// where LFENCE is dispatch serializing, which the harness does not check. Where
+// the counter advances one tick at a time it resolves far finer than the steady
+// clock's 100 ns on Windows, where QueryPerformanceCounter usually runs at
+// 10 MHz. Some processors advance it in steps of many ticks, so the
 // harness measures the smallest advance it sees between two reads and saves it
 // with the results. Ticks are converted to seconds with a rate measured against
 // the steady clock.
 // The conversion holds only where the counter is invariant, running at one rate
 // whatever the core's frequency or sleep state, which invariant_counter()
-// reports from CPUID. Elsewhere the clock is std::chrono::steady_clock and one
-// tick is one of its periods.
+// reports from CPUID. The timing plans refuse a counter that is not. On other
+// processors the clock is std::chrono::steady_clock and one tick is one of its
+// periods.
 //
 // The fences and the read cost time of their own. Every sample includes one
 // pair of reads, and the harness measures that cost by timing nothing, so it is
