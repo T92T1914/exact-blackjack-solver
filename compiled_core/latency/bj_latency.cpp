@@ -16,7 +16,8 @@
 //   cold       each named request with everything kept cleared before each
 //              sample. The clearing is not timed. It stops at --cold-samples,
 //              or once --cold-seconds have passed and it holds at least
-//              --cold-min-samples, enough for an interval on p99.9.
+//              --cold-min-samples. The default 4,000 is enough for a 95 percent
+//              interval on p99.9 whose upper end is the largest sample.
 //   occupancy  the dealer cache filled with 1, 16 and 64 occupancy keys, then a
 //              lookup of one of them in a seeded random order.
 //
@@ -114,16 +115,28 @@ struct Refusal : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+// Digits only, since std::stoull would wrap a leading minus sign around.
 std::uint64_t whole(const std::string& flag, const std::string& value) {
+  if (!value.empty() && value.find_first_not_of("0123456789") == std::string::npos) {
+    try {
+      return std::stoull(value);
+    } catch (const std::exception&) {
+    }
+  }
+  throw Usage(flag + " needs a whole number, not " + value);
+}
+
+// A finite number above zero, with nothing after it.
+double positive(const std::string& flag, const std::string& value) {
   try {
     std::size_t used = 0;
-    const unsigned long long number = std::stoull(value, &used);
-    if (used == value.size()) {
+    const double number = std::stod(value, &used);
+    if (used == value.size() && std::isfinite(number) && number > 0.0) {
       return number;
     }
   } catch (const std::exception&) {
   }
-  throw Usage(flag + " needs a whole number, not " + value);
+  throw Usage(flag + " needs a number above zero, not " + value);
 }
 
 Options parse(int argc, char** argv) {
@@ -149,11 +162,7 @@ Options parse(int argc, char** argv) {
     } else if (flag == "--cold-min-samples") {
       options.cold_min_samples = whole(flag, value);
     } else if (flag == "--cold-seconds") {
-      try {
-        options.cold_seconds = std::stod(value);
-      } catch (const std::exception&) {
-        throw Usage("--cold-seconds needs a number, not " + value);
-      }
+      options.cold_seconds = positive(flag, value);
     } else if (flag == "--seed") {
       options.seed = whole(flag, value);
     } else {

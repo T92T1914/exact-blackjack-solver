@@ -12,9 +12,8 @@
 // the steady clock.
 // The conversion holds only where the counter is invariant, running at one rate
 // whatever the core's frequency or sleep state, which invariant_counter()
-// reports from CPUID. The timing plans refuse a counter that is not. On other
-// processors the clock is std::chrono::steady_clock and one tick is one of its
-// periods.
+// reports from CPUID. The timing plans refuse a counter that is not. Off x86-64
+// the clock is std::chrono::steady_clock and one tick is one of its periods.
 //
 // The fences and the read cost time of their own. Every sample includes one
 // pair of reads, and the harness measures that cost by timing nothing, so it is
