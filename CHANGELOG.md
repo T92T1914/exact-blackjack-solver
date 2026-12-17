@@ -12,6 +12,19 @@ reports is `bj.__version__`.
   requests warm on four routes, so that one comparison has neither side check
   its arguments and two others show what the checks cost. The fourth saved run
   is `docs/compiled-benchmark-dealer-checks.json` (#94).
+* `bj_latency`, a native timing harness for the compiled core, behind the
+  CMake option `BJ_BUILD_LATENCY`. It links the core's new static library
+  with no Python or nanobind in the build, checks every value it gets
+  against `compiled_core/latency/reference.txt` and fails the run on any
+  difference above `1e-12`. `tools/latency_reference.py` writes and checks
+  that file. The predicted medians of its timing plans are in
+  `docs/compiled-latency-predictions.md`, committed before any timed sample.
+  CI builds it on Linux and Windows and runs its smoke plan.
+
+### Changed
+* The compiled core builds as a static library, `bj_core`, that the Python
+  module links. The module is built only under scikit-build-core, as before,
+  and its sources and flags are unchanged.
 
 ## [0.2.0], 2026-12-07
 
