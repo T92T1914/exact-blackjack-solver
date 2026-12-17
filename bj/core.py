@@ -156,9 +156,6 @@ STANDARD = Rules()
 #: see the module docstring.
 Shoe = tuple[int, ...]
 
-#: The one count type that `normalize_shoe` passes on without converting it.
-_PLAIN_INT = frozenset((int,))
-
 
 def normalize_shoe(shoe: Iterable[int]) -> Shoe:
     """Copy ten nonnegative integer counts into an immutable cache key.
@@ -176,9 +173,10 @@ def normalize_shoe(shoe: Iterable[int]) -> Shoe:
     """
     if type(shoe) is tuple or type(shoe) is list:
         counts = tuple(shoe)
-        if (len(counts) == len(RANKS) and _PLAIN_INT.issuperset(map(type, counts))
-                and min(counts) >= 0):
-            return counts
+        if len(counts) == 10:  # len(RANKS), written out for the unpacking below
+            t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 = map(type, counts)
+            if t0 is t1 is t2 is t3 is t4 is t5 is t6 is t7 is t8 is t9 is int and min(counts) >= 0:
+                return counts
     try:
         counts = tuple(shoe)
     except TypeError:

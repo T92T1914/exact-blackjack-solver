@@ -57,9 +57,19 @@ class _Rank(enum.IntEnum):
     THREE = 3
 
 
+class _Refuse(type):
+    """Stands in for Integral, so any use of the general path fails the test."""
+
+    def __instancecheck__(cls, instance):
+        raise AssertionError('the general path ran')
+
+
 @pytest.mark.parametrize('counts', list(_shoes()))
-def test_plain_int_counts_give_what_the_general_path_gives(counts):
+def test_plain_int_counts_give_what_the_general_path_gives(counts, monkeypatch):
     expected = normalize_shoe(iter(counts))
+    # From here on the general path cannot run, so each answer below comes
+    # from the shorter path.
+    monkeypatch.setattr(core, 'Integral', _Refuse('Integral', (), {}))
     for form, shoe in _forms(counts):
         found = normalize_shoe(shoe)
         assert found == expected, form
@@ -67,7 +77,7 @@ def test_plain_int_counts_give_what_the_general_path_gives(counts):
         assert all(type(count) is int for count in found), form
 
 
-@pytest.mark.parametrize('counts', [
+OTHER_FORMS = [
     COUNTS[:-1], COUNTS + (0,), (),
     (-1,) + COUNTS[1:], COUNTS[:-1] + (-3,),
     (True,) + COUNTS[1:], (False,) + COUNTS[1:],
@@ -76,7 +86,10 @@ def test_plain_int_counts_give_what_the_general_path_gives(counts):
     ('0',) + COUNTS[1:], (None,) + COUNTS[1:], ([],) + COUNTS[1:],
     (np.int64(3),) + COUNTS[1:], (np.uint8(3),) + COUNTS[1:], (np.int64(-1),) + COUNTS[1:],
     (_Rank.THREE,) + COUNTS[1:],
-])
+]
+
+
+@pytest.mark.parametrize('counts', OTHER_FORMS)
 def test_every_other_tuple_or_list_is_refused_or_converted_as_before(counts):
     expected = _outcome(iter(counts))
     for form, shoe in _forms(counts):
@@ -99,12 +112,28 @@ def test_a_list_is_copied_so_a_later_change_cannot_reach_the_key():
     assert found == COUNTS
 
 
-def test_plain_int_counts_skip_the_abstract_base_class_check(monkeypatch):
-    class Refuse(type):
-        def __instancecheck__(cls, instance):
-            raise AssertionError('the general path ran')
+def test_a_type_equal_to_int_without_being_int_takes_the_general_path():
+    class Alike(type):
+        def __eq__(cls, other):
+            return other is int or type.__eq__(cls, other)
 
-    monkeypatch.setattr(core, 'Integral', Refuse('Integral', (), {}))
+        def __hash__(cls):
+            return hash(int)
+
+    class Count(metaclass=Alike):
+        def __ge__(self, other):
+            return True
+
+        def __lt__(self, other):
+            return False
+
+    assert Count == int  # noqa: E721, the comparison is the point here
+    with pytest.raises((ValueError, TypeError)):
+        normalize_shoe((Count(),) + COUNTS[1:])
+
+
+def test_plain_int_counts_skip_the_abstract_base_class_check(monkeypatch):
+    monkeypatch.setattr(core, 'Integral', _Refuse('Integral', (), {}))
     for form, shoe in _forms(fresh_shoe(6)):
         assert normalize_shoe(shoe) == fresh_shoe(6), form
     # The same counts through an iterator take the general path, so the patch is live.
