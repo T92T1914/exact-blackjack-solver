@@ -39,6 +39,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -432,8 +433,8 @@ std::string cpu_name() {
 #endif
 }
 
-void write_results(const Options& options, double rate, const Run& clock_run,
-                   const std::vector<Run>& runs) {
+void write_results(const Options& options, double rate, std::uint64_t step,
+                   const Run& clock_run, const std::vector<Run>& runs) {
   std::ofstream out(options.output, std::ios::binary);
   if (!out) {
     throw std::runtime_error("cannot write " + options.output);
@@ -446,7 +447,8 @@ void write_results(const Options& options, double rate, const Run& clock_run,
   out << " \"machine\": {\"cpu\": " << quoted(cpu_name()) << "},\n";
   out << " \"clock\": {\"name\": " << quoted(clock_name())
       << ", \"invariant\": " << (invariant_counter() ? "true" : "false")
-      << ", \"ticks_per_second\": " << rate << "},\n";
+      << ", \"ticks_per_second\": " << rate << ", \"smallest_advance_ticks\": " << step
+      << "},\n";
   out << " \"tolerance\": " << kTolerance << ",\n \"seed\": " << options.seed << ",\n";
   out << " \"overhead\": {\"samples\": " << clock_run.ticks.size() << ", \"histogram\": ";
   write_histogram(out, clock_run.ticks);
@@ -515,6 +517,7 @@ int main_plan(const Options& options) {
   }
 
   const double rate = ticks_per_second();
+  const std::uint64_t step = smallest_advance();
   const Run clock_run = overhead(std::max<std::size_t>(options.samples, 1000000));
   std::vector<Run> runs;
   if (options.plan == "warm") {
@@ -524,11 +527,13 @@ int main_plan(const Options& options) {
   } else if (options.plan == "occupancy") {
     runs = occupancy(requests, options);
   }
+  std::cout << std::fixed << std::setprecision(1) << "clock: " << rate / 1e6
+            << " MHz, smallest advance " << step << " ticks, " << step * 1e9 / rate << " ns\n";
   summarize(clock_run, rate);
   for (const Run& run : runs) {
     summarize(run, rate);
   }
-  write_results(options, rate, clock_run, runs);
+  write_results(options, rate, step, clock_run, runs);
   if (!options.raw.empty()) {
     write_raw(options, clock_run);
     for (const Run& run : runs) {
@@ -540,6 +545,19 @@ int main_plan(const Options& options) {
 }
 
 }  // namespace
+
+std::uint64_t smallest_advance(int rounds) {
+  std::uint64_t smallest = std::numeric_limits<std::uint64_t>::max();
+  for (int i = 0; i < rounds; ++i) {
+    const std::uint64_t first = now();
+    std::uint64_t next = now();
+    while (next == first) {
+      next = now();
+    }
+    smallest = std::min(smallest, next - first);
+  }
+  return smallest;
+}
 
 double ticks_per_second(int rounds, std::chrono::milliseconds window) {
 #if defined(BJ_LATENCY_TSC)

@@ -2,9 +2,12 @@
 //
 // On x86-64 it reads the time stamp counter with a load fence on each side, so
 // the read cannot start before earlier instructions finish or let later ones
-// start early. The counter has a resolution of one tick, far finer than the
-// steady clock's 100 ns on Windows, where QueryPerformanceCounter runs at 10 MHz.
-// Ticks are converted to seconds with a rate measured against the steady clock.
+// start early. Where the counter advances one tick at a time it resolves far
+// finer than the steady clock's 100 ns on Windows, where QueryPerformanceCounter
+// runs at 10 MHz. Some processors advance it in steps of many ticks, so the
+// harness measures the smallest advance it sees between two reads and saves it
+// with the results. Ticks are converted to seconds with a rate measured against
+// the steady clock.
 // The conversion holds only where the counter is invariant, running at one rate
 // whatever the core's frequency or sleep state, which invariant_counter()
 // reports from CPUID. Elsewhere the clock is std::chrono::steady_clock and one
@@ -77,5 +80,10 @@ inline bool invariant_counter() { return std::chrono::steady_clock::is_steady; }
 // the ticks counted while the steady clock advances by `window`.
 double ticks_per_second(int rounds = 5,
                         std::chrono::milliseconds window = std::chrono::milliseconds(200));
+
+// The smallest advance of the clock seen between two reads, over `rounds`
+// tries. It is the clock's step where the step is larger than the cost of a
+// read, and an upper bound on the step otherwise.
+std::uint64_t smallest_advance(int rounds = 100000);
 
 }  // namespace bjlatency
