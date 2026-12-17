@@ -6,8 +6,9 @@ after. These tests run the check mode on all four files, check that they come
 from one desktop and one session with the before and after runs at two
 revisions, and check every table and number in the section of
 `docs/compiled-core.md` that reports them. They need neither pyperf nor the
-core, and no test asserts that either route is faster except where the page
-says the change made the checks cheaper.
+core, and they assert no comparison of speed that the page does not state,
+that the checks fell and that the Python dealer route took less time than the
+core route.
 """
 from __future__ import annotations
 
@@ -189,7 +190,7 @@ def test_the_routes_that_skip_the_checks_moved_little():
                 key = f'{side}_mean_seconds'
                 controls.append(abs(after[key] / before[key] - 1))
     assert f'moved by at most {100 * max(controls):.1f} percent' in TEXT
-    # What "small beside these changes" stands for: the checks fell by far more.
+    # The page calls this drift small beside the fall in the checks.
     assert max(controls) < 0.1
 
 

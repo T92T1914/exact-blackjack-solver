@@ -164,8 +164,8 @@ def normalize_shoe(shoe: Iterable[int]) -> Shoe:
     are not card counts, even where they compare equal to an integer. This
     validates the representation, not which visible cards a caller removed.
 
-    A tuple or list of ten counts whose type is exactly int is already the key
-    this returns, so it takes a shorter path. That path tests each count's type
+    A tuple or list of ten nonnegative counts whose type is exactly int is
+    already the key this returns, so it takes a shorter path. That path tests each count's type
     by identity, where the general one asks `isinstance(count, Integral)`, an
     abstract base class check, of every count. Anything else, a bool or a
     NumPy integer among them, takes the general path and is refused or

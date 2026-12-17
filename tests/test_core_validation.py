@@ -112,7 +112,7 @@ def test_a_list_is_copied_so_a_later_change_cannot_reach_the_key():
     assert found == COUNTS
 
 
-def test_a_type_equal_to_int_without_being_int_takes_the_general_path():
+def test_a_type_equal_to_int_without_being_int_takes_the_general_path(monkeypatch):
     class Alike(type):
         def __eq__(cls, other):
             return other is int or type.__eq__(cls, other)
@@ -121,14 +121,23 @@ def test_a_type_equal_to_int_without_being_int_takes_the_general_path():
             return hash(int)
 
     class Count(metaclass=Alike):
-        def __ge__(self, other):
-            return True
+        """Compares like zero, so a path that let it through would return it."""
 
         def __lt__(self, other):
             return False
 
+        def __gt__(self, other):
+            return False
+
+        def __le__(self, other):
+            return True
+
+        def __ge__(self, other):
+            return True
+
     assert Count == int  # noqa: E721, the comparison is the point here
-    with pytest.raises((ValueError, TypeError)):
+    monkeypatch.setattr(core, 'Integral', _Refuse('Integral', (), {}))
+    with pytest.raises(AssertionError, match='the general path ran'):
         normalize_shoe((Count(),) + COUNTS[1:])
 
 

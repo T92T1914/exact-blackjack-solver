@@ -20,7 +20,8 @@ reports is `bj.__version__`.
 * `bj.core.normalize_shoe` gives a tuple or list of ten counts whose type is
   exactly `int` a shorter path, with every other input refused or converted
   as before. In the saved runs the checks of a warm public call fell from
-  about 4 us to under 1 us on both routes (#98).
+  about 4 us to under 1 us on the core route and on the Python dealer route
+  (#98).
 
 ## [0.2.0], 2026-12-07
 

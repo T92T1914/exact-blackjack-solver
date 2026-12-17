@@ -339,17 +339,21 @@ exactly `int` takes a shorter path, one identity test of each count's type and
 one `min`, and returns the same tuple of counts. Every other input takes the
 old path, so a bool, a float or a NumPy integer is refused or converted as
 before, with the same message. `tests/test_core_validation.py` compares the two
-paths on 211 shoes and on 18 refused or converted forms, with the `Integral`
-test made to fail if the shorter path ever reached it.
+paths on 211 shoes and on 18 refused or converted forms. On the 211 shoes the
+`Integral` test is replaced by one that fails on use, so every answer there
+comes from the shorter path.
 
 Four more runs on the same desktop time the change, each checks plan once
 before it and once after. The fifth and sixth runs are at revision `3b9bab2`,
 which still has the old path, and the seventh and eighth are at `490b480`.
 They ran in one session in the order dealer before, hands before, dealer
 after, hands after, and their results files were saved between 11:02 and
-11:30 UTC on December 17, 2026. All four used one build of the core, since the
-change touches no C++. That build reports scikit-build-core 1.2.0 where the
-runs above report 1.1.2, and the other software and the settings are the same.
+11:30 UTC on December 17, 2026. A first pair of after runs at `92afa96`, which
+tested the types with a set lookup, ran between the runs before and after and
+was replaced when the test changed to identity. All four used one build of
+the core, since the change touches no C++. That build reports scikit-build-core
+1.2.0 where the runs above report 1.1.2, and the other software and the
+settings are the same.
 The files are
 [compiled-benchmark-plain-int-dealer-before.json](compiled-benchmark-plain-int-dealer-before.json),
 [compiled-benchmark-plain-int-hands-before.json](compiled-benchmark-plain-int-hands-before.json),
