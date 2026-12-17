@@ -156,6 +156,9 @@ STANDARD = Rules()
 #: see the module docstring.
 Shoe = tuple[int, ...]
 
+#: The one count type that `normalize_shoe` passes on without converting it.
+_PLAIN_INT = frozenset((int,))
+
 
 def normalize_shoe(shoe: Iterable[int]) -> Shoe:
     """Copy ten nonnegative integer counts into an immutable cache key.
@@ -163,7 +166,19 @@ def normalize_shoe(shoe: Iterable[int]) -> Shoe:
     Integer scalar types are converted to Python ints. Booleans and floats
     are not card counts, even where they compare equal to an integer. This
     validates the representation, not which visible cards a caller removed.
+
+    A tuple or list of ten counts whose type is exactly int is already the key
+    this returns, so it takes a shorter path. That path tests each count's type
+    by identity, where the general one asks `isinstance(count, Integral)`, an
+    abstract base class check, of every count. Anything else, a bool or a
+    NumPy integer among them, takes the general path and is refused or
+    converted there as before.
     """
+    if type(shoe) is tuple or type(shoe) is list:
+        counts = tuple(shoe)
+        if (len(counts) == len(RANKS) and _PLAIN_INT.issuperset(map(type, counts))
+                and min(counts) >= 0):
+            return counts
     try:
         counts = tuple(shoe)
     except TypeError:
