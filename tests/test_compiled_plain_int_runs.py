@@ -76,7 +76,16 @@ def test_the_four_runs_follow_their_plans_on_one_desktop_at_two_revisions():
         ('dealer-checks', 'before'), ('checks', 'before'),
         ('dealer-checks', 'after'), ('checks', 'after'))]
     assert saved == sorted(saved)
+    # The same desktop, software and settings as the earlier runs, apart from
+    # the scikit-build-core of the new build.
+    earlier_run = json.loads(bench.DEALER_CHECKS_RESULTS.read_text(encoding='utf-8'))
+    for key in ('machine', 'settings', 'interval'):
+        assert first[key] == earlier_run[key], key
+    software = {**first['software'], 'scikit_build_core': '1.1.2'}
+    assert software == earlier_run['software']
+    assert {run['recorded_utc'][:10] for run in RUNS.values()} == {'2026-12-17'}
     for text in (
+            'on December 17, 2026.',
             f'The fifth and sixth runs are at revision `{before.pop()[:7]}`',
             f'and the seventh and eighth are at `{after.pop()[:7]}`.',
             f'saved between {saved[0][11:16]} and {saved[-1][11:16]} UTC',
@@ -130,13 +139,17 @@ def test_the_tables_are_the_saved_comparisons():
 
 
 def test_the_checks_fell_on_every_request_and_route():
-    for plan, pairs in (('dealer-checks', (('python', 'unchecked'), ('core', 'native'))),
-                        ('checks', (('core', 'native'),))):
-        for pair in pairs:
-            for before, after in zip(rows(plan, 'before', *pair), rows(plan, 'after', *pair)):
-                # Every range after lies below every range before.
-                assert after['difference_high'] < before['difference_low'], before['request']
-                assert after['ratio_high'] < before['ratio_low'], before['request']
+    for route, found in (
+            ('python', [(rows('dealer-checks', when, 'python', 'unchecked'))
+                        for when in ('before', 'after')]),
+            ('core', [rows('dealer-checks', when, 'core', 'native') +
+                      rows('checks', when, 'core', 'native') for when in ('before', 'after')])):
+        before, after = found
+        # Every range after lies below every range before, across requests too.
+        assert max(row['difference_high'] for row in after) < min(
+            row['difference_low'] for row in before), route
+        assert max(row['ratio_high'] for row in after) < min(
+            row['ratio_low'] for row in before), route
 
 
 def test_the_sentences_hold_in_every_comparison():
@@ -176,7 +189,7 @@ def test_the_routes_that_skip_the_checks_moved_little():
                 key = f'{side}_mean_seconds'
                 controls.append(abs(after[key] / before[key] - 1))
     assert f'moved by at most {100 * max(controls):.1f} percent' in TEXT
-    # Small beside the change, which the test above puts at several times.
+    # What "small beside these changes" stands for: the checks fell by far more.
     assert max(controls) < 0.1
 
 
@@ -210,5 +223,6 @@ def test_the_shares_and_the_direction_the_limits_state_hold():
 def test_the_validation_counts_the_page_gives_are_the_tests():
     import test_core_validation as validation
 
-    assert 'compares the two paths on 211 shoes' in TEXT
+    assert 'compares the two paths on 211 shoes and on 18 refused or converted forms' in TEXT
     assert len(list(validation._shoes())) == 211
+    assert len(validation.OTHER_FORMS) == 18
