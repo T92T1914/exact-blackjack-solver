@@ -92,11 +92,12 @@ def test_nearest_rank_is_ceil_of_q_times_n_in_whole_numbers():
 
 
 def test_interval_ranks_follow_the_order_statistic_formula():
-    low, high = lat.interval_ranks(1_000_000, Fraction(99, 100))
-    spread = lat.Z * math.sqrt(1_000_000 * 0.99 * 0.01)
-    assert low == math.floor(990_000 - spread)
-    assert high == math.ceil(990_000 + spread) + 1
-    assert low < 990_000 < high
+    # n q is 990 and z s is 6.18, so the ranks are floor(983.82) and ceil(996.18) + 1.
+    assert lat.interval_ranks(1000, Fraction(99, 100)) == (983, 998)
+    # n q is 999000 and z s is 61.9 at p99.9 for a million samples.
+    assert lat.interval_ranks(1_000_000, Fraction(999, 1000)) == (998938, 999063)
+    # A short run asks for ranks outside the samples.
+    assert lat.interval_ranks(100, Fraction(999, 1000))[1] > 100
 
 
 def test_the_interval_holds_the_percentile_and_has_no_end_past_the_samples():
@@ -149,13 +150,16 @@ def test_an_altered_histogram_fails_the_check():
     assert any('add to' in p for p in problems)
 
 
-def test_a_histogram_moved_to_keep_its_total_fails_the_summary_check():
+def test_samples_moved_to_the_tail_with_the_total_kept_fail_the_summary_check():
     data = results()
     histogram = data['plans'][0]['runs'][0]['histogram']
-    histogram[0][1] += 1
-    histogram[-1][1] -= 1
-    data['plans'][0]['runs'][0]['samples'] = sum(c for _, c in histogram)
-    assert lat.check(data, min_warm=1000)
+    moved = histogram[0][1] - 1
+    histogram[0][1] -= moved
+    histogram[-1][1] += moved
+    assert min(count for _, count in histogram) >= 1
+    problems = lat.check(data, min_warm=1000)
+    assert problems
+    assert all('summary' in p for p in problems)
 
 
 def test_ticks_that_do_not_increase_fail_the_check():
@@ -201,6 +205,38 @@ def test_a_missing_field_and_a_wrong_schema_are_refused_and_do_not_raise():
     data = results()
     del data['plans'][0]['clock']
     assert any('missing' in p for p in lat.check(data, min_warm=1000))
+
+
+@pytest.mark.parametrize('change', [
+    lambda d: d['plans'][0].update(plan=[1]),
+    lambda d: d['plans'][0]['runs'][0].update(kept=[1]),
+    lambda d: d['plans'][0]['runs'][0].update(kind=[1]),
+    lambda d: d['plans'][0].update(clock=[1]),
+    lambda d: d['plans'][0]['runs'][0].update(histogram=[[1]]),
+    lambda d: d['plans'][0]['runs'][0].update(histogram=[]),
+    lambda d: d['plans'][0]['clock'].update(ticks_per_second=float('inf')),
+    lambda d: d['plans'][0]['runs'][0].update(largest_difference=float('nan')),
+    lambda d: d['plans'][0]['runs'][0].update(largest_difference=-5),
+    lambda d: d['plans'][0].update(runs='none'),
+    lambda d: d.update(plans=[None]),
+])
+def test_a_malformed_file_is_reported_and_never_raises(change):
+    data = results()
+    change(data)
+    assert lat.check(data, min_warm=1000)
+
+
+def test_unreadable_files_return_one_without_a_traceback(tmp_path, capsys):
+    broken = tmp_path / 'broken.json'
+    broken.write_text('{bad', encoding='utf-8')
+    assert lat.main(['--check', str(broken)]) == 1
+    assert lat.main(['--check', str(tmp_path / 'missing.json')]) == 1
+    odd = tmp_path / 'odd.json'
+    odd.write_text(json.dumps({'schema': 1, 'plan': 'warm'}), encoding='utf-8')
+    out = tmp_path / 'out.json'
+    assert lat.main(['--summarize', str(odd), '--output', str(out)]) == 1
+    assert not out.exists()
+    assert 'cannot be read' in capsys.readouterr().err
 
 
 def test_the_command_line_writes_a_file_it_then_checks(tmp_path, capsys):

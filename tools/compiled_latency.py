@@ -44,7 +44,10 @@ no value the core returned differed from the Python reference by more than
 `1e-12`, that every plan comes from one build and one machine, that each warm
 and occupancy run holds at least `--min-warm` samples, and that every summary
 equals the one it computes from the histogram now. A changed histogram or a
-changed percentile fails the check.
+changed percentile fails the check. A change to a histogram that moves no
+reported number, such as one sample from a bin to its neighbour far below the
+percentiles, still adds up and is not caught, because the summary is all the
+file promises.
 """
 from __future__ import annotations
 
@@ -228,8 +231,9 @@ def plan_problems(index: int, plan, min_warm: int) -> list[str]:
         if not isinstance(clock, dict) or key not in clock:
             return problems + [f'{where}: the clock lacks {key}']
     rate = clock['ticks_per_second']
-    if not isinstance(rate, (int, float)) or isinstance(rate, bool) or not rate > 0:
-        return problems + [f'{where}: ticks_per_second is not a positive number']
+    if (not isinstance(rate, (int, float)) or isinstance(rate, bool)
+            or not math.isfinite(rate) or not rate > 0):
+        return problems + [f'{where}: ticks_per_second is not a positive finite number']
     if clock['invariant'] is not True:
         problems.append(f'{where}: the counter is not invariant')
     if not whole(clock['smallest_advance_ticks']) or clock['smallest_advance_ticks'] < 1:
@@ -260,6 +264,11 @@ def plan_problems(index: int, plan, min_warm: int) -> list[str]:
         if not isinstance(run, dict) or any(key not in run for key in fields):
             problems.append(f'{where}: a run lacks one of {", ".join(fields)}')
             continue
+        if (not isinstance(run['request'], str) or not isinstance(run['kind'], str)
+                or not isinstance(run['state'], str) or not whole(run['kept'])):
+            problems.append(f'{where}: a run has a request, kind or state that is not text '
+                            'or a kept count that is not a whole number')
+            continue
         name = f'{where} {run["state"]} {run["request"]} kept {run["kept"]}'
         if (run['request'], run['state'], run['kept']) in seen:
             problems.append(f'{name}: appears twice')
@@ -273,8 +282,9 @@ def plan_problems(index: int, plan, min_warm: int) -> list[str]:
             continue
         if not whole(run['values_checked']) or run['values_checked'] < 1:
             problems.append(f'{name}: no value was checked against the reference')
-        if (not isinstance(run['largest_difference'], (int, float))
-                or run['largest_difference'] > TOLERANCE):
+        gap = run['largest_difference']
+        if (not isinstance(gap, (int, float)) or isinstance(gap, bool)
+                or not math.isfinite(gap) or not 0 <= gap <= TOLERANCE):
             problems.append(f'{name}: the largest difference from the reference is '
                             f'{run["largest_difference"]!r}, above {TOLERANCE}')
         if run['state'] in ('warm', 'occupancy') and run['samples'] < min_warm:
@@ -300,25 +310,33 @@ def check(data, min_warm: int = MIN_WARM) -> list[str]:
     plans = data.get('plans')
     if not isinstance(plans, list) or not plans:
         return problems + ['the file holds no plans']
-    names = [plan.get('plan') if isinstance(plan, dict) else None for plan in plans]
+    names = [plan.get('plan') if isinstance(plan, dict) and isinstance(plan.get('plan'), str)
+             else None for plan in plans]
     if len(set(names)) != len(names):
         problems.append('a plan appears twice')
     for index, plan in enumerate(plans):
-        problems += plan_problems(index, plan, min_warm)
+        try:
+            problems += plan_problems(index, plan, min_warm)
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as error:
+            problems.append(f'plan {index}: malformed, {type(error).__name__}: {error}')
     firsts = [plan for plan in plans if isinstance(plan, dict)]
     for key in ('build', 'machine'):
         if len({json.dumps(plan.get(key), sort_keys=True) for plan in firsts}) > 1:
             problems.append(f'the plans do not share one {key}')
-    clocks = {json.dumps({k: v for k, v in (plan.get('clock') or {}).items()},
-                         sort_keys=True) for plan in firsts}
+    clocks = {json.dumps(plan.get('clock'), sort_keys=True) for plan in firsts}
     if len(clocks) > 1:
         problems.append('the plans do not share one clock')
     return problems
 
 
 def load(path: Path):
-    with path.open(encoding='utf-8') as handle:
-        return json.load(handle)
+    """The JSON in a file, or None after saying on stderr why it could not be read."""
+    try:
+        with path.open(encoding='utf-8') as handle:
+            return json.load(handle)
+    except (OSError, ValueError) as error:
+        print(f'{path}: cannot be read as JSON, {type(error).__name__}: {error}', file=sys.stderr)
+        return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -336,7 +354,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.check:
-        problems = check(load(args.check), args.min_warm)
+        data = load(args.check)
+        if data is None:
+            return 1
+        problems = check(data, args.min_warm)
         for problem in problems:
             print(problem, file=sys.stderr)
         if problems:
@@ -347,7 +368,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.output:
         parser.error('--summarize needs --output')
-    results = build_results([load(path) for path in args.summarize])
+    plans = [load(path) for path in args.summarize]
+    if any(plan is None for plan in plans):
+        return 1
+    try:
+        results = build_results(plans)
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError) as error:
+        print(f'a file is not a plan bj_latency saved, {type(error).__name__}: {error}',
+              file=sys.stderr)
+        return 1
     problems = check(results, args.min_warm)
     if problems:
         for problem in problems:
