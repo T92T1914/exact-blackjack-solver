@@ -12,6 +12,9 @@ reports is `bj.__version__`.
   requests warm on four routes, so that one comparison has neither side check
   its arguments and two others show what the checks cost. The fourth saved run
   is `docs/compiled-benchmark-dealer-checks.json` (#94).
+* Four more saved runs time both checks plans before and after the change
+  below, in `docs/compiled-benchmark-plain-int-*.json`, with the section
+  Cheaper checks on plain int counts in `docs/compiled-core.md` (#98).
 * `bj_latency`, a native timing harness for the compiled core, behind the
   CMake option `BJ_BUILD_LATENCY`. It links the core's new static library
   with no Python or nanobind in the build, checks every value it gets
@@ -22,6 +25,11 @@ reports is `bj.__version__`.
   CI builds it on Linux and Windows and runs its smoke plan (#99).
 
 ### Changed
+* `bj.core.normalize_shoe` gives a tuple or list of ten counts whose type is
+  exactly `int` a shorter path, with every other input refused or converted
+  as before. In the saved runs the checks of a warm public call fell from
+  about 4 us to under 1 us on the core route and on the Python dealer route
+  (#98).
 * The compiled core builds as a static library, `bj_core`, that the Python
   module links. The module is built only under scikit-build-core, as before.
   The library keeps the flags `nanobind_add_module` gave those sources, size

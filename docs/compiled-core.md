@@ -1,6 +1,6 @@
 # Compiled core
 
-[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The hand checks run](compiled-benchmark-hand-checks.json) | [The dealer checks run](compiled-benchmark-dealer-checks.json) | [The benchmark](../tools/compiled_benchmark.py)
+[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The hand checks run](compiled-benchmark-hand-checks.json) | [The dealer checks run](compiled-benchmark-dealer-checks.json) | [The plain int runs](#cheaper-checks-on-plain-int-counts) | [The benchmark](../tools/compiled_benchmark.py)
 
 I wrote part of the default model again in C++ to see what it buys and to have
 a second implementation that has to match the first. The core holds the dealer
@@ -329,12 +329,113 @@ This run has limits of its own, besides those below.
 3. One request repeats in each process, so the core's cache holds one problem
    and Python's table one entry for it.
 
+## Cheaper checks on plain int counts
+
+Both public routes pass every shoe through `bj.core.normalize_shoe` on every
+call. It asked `isinstance(count, Integral)` of each of the ten counts, and
+`Integral` is an abstract base class, so each of those tests goes through its
+registry. From revision `490b480` a tuple or list of ten counts whose type is
+exactly `int` takes a shorter path, one identity test of each count's type and
+one `min`, and returns the same tuple of counts. Every other input takes the
+old path, so a bool, a float or a NumPy integer is refused or converted as
+before, with the same message. `tests/test_core_validation.py` compares the two
+paths on 211 shoes and on 18 refused or converted forms. On the 211 shoes the
+`Integral` test is replaced by one that fails on use, so every answer there
+comes from the shorter path.
+
+Four more runs on the same desktop time the change, each checks plan once
+before it and once after. The fifth and sixth runs are at revision `3b9bab2`,
+which still has the old path, and the seventh and eighth are at `490b480`.
+They ran in one session in the order dealer before, hands before, dealer
+after, hands after, and their results files were saved between 11:02 and
+11:30 UTC on December 17, 2026. A first pair of after runs at `92afa96`, which
+tested the types with a set lookup, ran between the runs before and after and
+was replaced when the test changed to identity. All four used one build of
+the core, since the change touches no C++. That build reports scikit-build-core
+1.2.0 where the runs above report 1.1.2, and the other software and the
+settings are the same.
+The files are
+[compiled-benchmark-plain-int-dealer-before.json](compiled-benchmark-plain-int-dealer-before.json),
+[compiled-benchmark-plain-int-hands-before.json](compiled-benchmark-plain-int-hands-before.json),
+[compiled-benchmark-plain-int-dealer.json](compiled-benchmark-plain-int-dealer.json) and
+[compiled-benchmark-plain-int-hands.json](compiled-benchmark-plain-int-hands.json).
+
+The dealer requests on the two public routes, mean time per warm call:
+
+| Request | Python before | Python after | Core before | Core after |
+|---|---|---|---|---|
+| dealer ace up | 3.95 us | 666 ns | 4.32 us | 899 ns |
+| dealer six up | 4.03 us | 815 ns | 4.24 us | 1.06 us |
+| dealer ten up | 3.83 us | 701 ns | 4.09 us | 902 ns |
+
+The checks on each route, measured as in the section above, the public
+function's mean less the mean of the function behind it:
+
+| Request | Python checks before | Python checks after | Core checks before | Core checks after |
+|---|---|---|---|---|
+| dealer ace up | 3.86 us | 580 ns | 4.17 us | 756 ns |
+| dealer six up | 3.93 us | 723 ns | 4.1 us | 925 ns |
+| dealer ten up | 3.74 us | 615 ns | 3.95 us | 760 ns |
+
+The hands on the core route, and its checks, core less native:
+
+| Request | Core before | Core after | Checks before | Checks after |
+|---|---|---|---|---|
+| hard 5 against 2 | 4.36 us | 1.2 us | 4.16 us | 989 ns |
+| hard 16 against ten | 4.22 us | 1.09 us | 4.02 us | 883 ns |
+| soft 18 against 9 | 4.39 us | 1.2 us | 4.2 us | 995 ns |
+
+Core over native for all six requests, with the same bootstrap as above:
+
+| Request | Before | Range | After | Range |
+|---|---|---|---|---|
+| dealer ace up | 29.1 | 27.6 to 30.9 | 6.29 | 5.97 to 6.63 |
+| dealer six up | 30.5 | 30 to 31.1 | 7.61 | 7.41 to 7.85 |
+| dealer ten up | 29.2 | 28.6 to 30.1 | 6.38 | 6.15 to 6.64 |
+| hard 5 against 2 | 22.3 | 21.9 to 22.7 | 5.75 | 5.65 to 5.85 |
+| hard 16 against ten | 21.7 | 21.3 to 22 | 5.26 | 5.17 to 5.35 |
+| soft 18 against 9 | 22.7 | 22.2 to 23.3 | 5.75 | 5.62 to 5.87 |
+
+Before the change the core's checks took 3.95 us to 4.17 us on the dealer
+requests and 4.02 us to 4.2 us on the hands. After it they took 756 ns to
+925 ns and 883 ns to 995 ns. Core over native was 21.7 to 30.5 before and 5.26
+to 7.61 after. The Python dealer route took 3.83 us to 4.03 us before and
+666 ns to 815 ns after, and its checks 3.74 us to 3.93 us before and 580 ns to
+723 ns after. Every range of the checks after the change lies below every range
+before it, on both routes. The routes that make no checks while they are
+timed, Python's hand route, unchecked and native, moved by at most 8.1 percent
+between the runs before and after, so the drift between the two blocks is
+small beside these changes.
+
+The checks are still most of a warm public call, 87.1 to 88.7 percent of the
+Python dealer route and 81 to 86.9 percent of the core route. On both routes
+the six up request kept more of its checks than the other two.
+`bj.core.normalize` finds `A` and `T` in its table of spellings at the first
+lookup, while `6` falls through to a second lookup, and these runs do not
+separate that cost.
+
+These runs have limits of their own, besides those below.
+
+1. What is left of the checks is the rest of each public function: `normalize`
+   for the upcard, the conversion of the rule and the flags, the calls
+   themselves, and on the core route the sum against `MAX_CARDS`. These runs
+   do not split it further.
+2. The shorter path covers a tuple or a list of plain ints. A NumPy array, an
+   iterator or any count whose type is not exactly `int` takes the old path,
+   and a tuple or list holding one pays for the shorter path's scan first.
+   These runs do not time that case.
+3. With the cheaper checks the Python dealer route still took less time than
+   the core route, Python over core 0.741 to 0.778, because the Python lookup
+   behind it took less than the core's function, as the section above found.
+   On the hands Python over core was 0.145 to 0.152 before and 0.54 to 0.581
+   after.
+
 ## What the timings do not show
 
 1. Each run is one session on one desktop. pyperf warned during each run that
    results may be unstable. I did not tune or isolate the machine, and other
-   work may have been running. The code of the Python route is the same at all
-   four revisions, yet its means in the second run were 13 to 30 percent below those
+   work may have been running. The code of the Python route is the same at the
+   first four revisions, yet its means in the second run were 13 to 30 percent below those
    of the first run, which shows how far two runs on this desktop can differ.
 2. The range covers the spread between worker processes. The processes for one
    route ran as a block, so it does not cover drift between blocks, other days
@@ -353,7 +454,8 @@ This run has limits of its own, besides those below.
 7. The benchmark cannot tell whether an installed binary came from the revision
    it records. I rebuilt the core from `f37fec1` right before the second run,
    from `0aec87f` right before the third and from `eda7ab5` right before the
-   fourth.
+   fourth. The last four runs used one build from `3b9bab2`, made before the
+   fifth.
 
 `python tools/compiled_benchmark.py --check` rebuilds the ratios and ranges
 from the saved samples and compares the saved values with the Python reference.
