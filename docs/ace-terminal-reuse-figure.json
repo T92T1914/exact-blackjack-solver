@@ -67,7 +67,7 @@
     "examples/bounded-ace-resplit-h17-request.json": "8fc3c209a9f65fd87b4ee2cdda8aa6d57456c7748aea57331fe4f26892436cb4",
     "presentation/tokens.json": "a49f96e5b2cfcd8a29ef426bc9969be96a701faa5c69f3e22b3f52a534242aa5",
     "tools/presentation.py": "5c29646294b5077b0fc07e01501323ee0b095035140694efaf460d5b5700a2b3",
-    "tools/render_composition_figure.py": "a3d123144b8cfbab73707428f2febee6e842c6185bb895337232091d957aefe0",
+    "tools/render_composition_figure.py": "729224a130e345ef6bd7ceddc2ce7fc52781c9a2855d84eba5c98879b8b05e61",
     "tools/render_evidence_figure.py": "db5dee709cf4c2bf5276acdae18cf960f5f1b876c6ae2df58e9a2c985c11c901"
   },
   "editions": {

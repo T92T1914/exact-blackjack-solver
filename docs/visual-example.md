@@ -79,8 +79,8 @@ files are distributed or downloaded.
 
 Every Obscur label is at least 30 pt at 100 dpi. That is 15 pt at the 200 dpi of
 these files, 16.5 pt in the portrait edition. Text wraps by measured width, so
-the Obscur canvases are taller than the Clair ones: 960 by 2452 pixels in the
-portrait edition and 1800 by 1471 in the wide edition. The renderer refuses a
+the Obscur canvases are taller than the Clair ones: 960 by 1953 pixels in the
+portrait edition and 1800 by 1208 in the wide edition. The renderer refuses a
 label that comes within 12 px of its card or the canvas edge. The Clair editions
 keep their first sizes.
 
