@@ -47,7 +47,7 @@ reports is `bj.__version__`.
   "The same total can mean a different decision." and keep two notes in place of
   five, one on what the values measure and one on the rules they assume. The renderer, the figure
   record and the two records that name the renderer by hash moved with it. The
-  Clair editions and every saved value are as before.
+  Clair editions and every saved value are as before (#101).
 
 ## [0.2.0], 2026-12-07
 
