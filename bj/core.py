@@ -163,7 +163,20 @@ def normalize_shoe(shoe: Iterable[int]) -> Shoe:
     Integer scalar types are converted to Python ints. Booleans and floats
     are not card counts, even where they compare equal to an integer. This
     validates the representation, not which visible cards a caller removed.
+
+    A tuple or list of ten nonnegative counts whose type is exactly int is
+    already the key this returns, so it takes a shorter path. That path tests each count's type
+    by identity, where the general one asks `isinstance(count, Integral)`, an
+    abstract base class check, of every count. Anything else, a bool or a
+    NumPy integer among them, takes the general path and is refused or
+    converted there as before.
     """
+    if type(shoe) is tuple or type(shoe) is list:
+        counts = tuple(shoe)
+        if len(counts) == 10:  # len(RANKS), written out for the unpacking below
+            t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 = map(type, counts)
+            if t0 is t1 is t2 is t3 is t4 is t5 is t6 is t7 is t8 is t9 is int and min(counts) >= 0:
+                return counts
     try:
         counts = tuple(shoe)
     except TypeError:

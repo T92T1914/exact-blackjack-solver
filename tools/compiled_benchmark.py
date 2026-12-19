@@ -65,12 +65,14 @@ recomputes every summary from the saved samples and every saved value from the
 Python reference, and with the core installed it compares the core with the
 saved values too.
 
-Four runs are saved. `docs/compiled-benchmark-results.json` is the first, from
+Eight runs are saved. `docs/compiled-benchmark-results.json` is the first, from
 before the core kept anything between calls, and the check reads it with
 `--results`. `RESULTS` is the second, with the core keeping its tables. Both
 follow the `routes` plan in schema 1. `CHECKS_RESULTS` follows the `checks`
-plan and `DEALER_CHECKS_RESULTS` the `dealer-checks` plan. A new run of any
-plan is saved in schema 2, which names its plan and the two routes of each
+plan and `DEALER_CHECKS_RESULTS` the `dealer-checks` plan. `PLAIN_INT_RUNS`
+holds the other four, both plans timed once before and once after plain int
+shoe counts took a shorter path through `bj.core.normalize_shoe`. A new run of
+any plan is saved in schema 2, which names its plan and the two routes of each
 comparison, and adds the difference of the two means with its interval.
 """
 from __future__ import annotations
@@ -103,6 +105,13 @@ FIRST_RESULTS = ROOT / 'docs/compiled-benchmark-results.json'
 CHECKS_RESULTS = ROOT / 'docs/compiled-benchmark-hand-checks.json'
 #: The run of the dealer requests with the same checks on both sides.
 DEALER_CHECKS_RESULTS = ROOT / 'docs/compiled-benchmark-dealer-checks.json'
+#: (plan, 'before' or 'after'): both checks plans around the shorter path for plain int counts.
+PLAIN_INT_RUNS = {
+    ('dealer-checks', 'before'): ROOT / 'docs/compiled-benchmark-plain-int-dealer-before.json',
+    ('checks', 'before'): ROOT / 'docs/compiled-benchmark-plain-int-hands-before.json',
+    ('dealer-checks', 'after'): ROOT / 'docs/compiled-benchmark-plain-int-dealer.json',
+    ('checks', 'after'): ROOT / 'docs/compiled-benchmark-plain-int-hands.json',
+}
 #: Schema 1 is the `routes` plan with Python over core rows. A new run writes schema 2.
 SCHEMA = 2
 DECKS = 6
