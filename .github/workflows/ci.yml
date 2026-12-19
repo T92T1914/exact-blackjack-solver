@@ -89,6 +89,27 @@ jobs:
           harness=$(find build/latency -type f \( -name bj_latency -o -name bj_latency.exe \) | head -n 1)
           "$harness" --plan smoke
 
+  # The same target built with AddressSanitizer and UndefinedBehaviorSanitizer,
+  # running the smoke plan, which calls every request the harness times. Any
+  # report from either sanitizer stops the run with a nonzero exit code.
+  latency-sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Build bj_latency with both sanitizers
+        run: >-
+          cmake -S compiled_core -B build/sanitized -DBJ_BUILD_LATENCY=ON
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - run: cmake --build build/sanitized --target bj_latency
+      - name: Run the smoke plan with no sanitizer report
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: build/sanitized/bj_latency --plan smoke
+
   installed-calculation:
     strategy:
       fail-fast: false
