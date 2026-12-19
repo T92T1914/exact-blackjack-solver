@@ -197,7 +197,8 @@ def draw(data, tokens, mode, files, output, wide=False):
 
         limit = width - 2 * margin
         put(margin, margin, 'EXACT BLACKJACK SOLVER', small, 'SemiBold', roles['accent'])
-        headline = 'Same total. Different decision.' if wide else 'Same total.\nDifferent decision.'
+        headline = ('The same total can mean a different decision.' if wide
+                    else 'The same total can mean\na different decision.')
         title = put(margin, margin + 70, headline, 26, 'Bold')
         subtitle = put(margin, extent(title)[3] + 22, 'Both hands total 16 against a dealer ten.',
                        small, limit=limit)
@@ -214,15 +215,10 @@ def draw(data, tokens, mode, files, output, wide=False):
                     24 if index == 0 else 0)
         cursor += 56
         paragraphs = [
-            ('Both expected returns are negative.', 'Bold', None),
             ('Expected net return per original wager. Not a win probability.', 'Regular',
-             'muted'),
-            (f'Only hit and stand shown. Doubling 10{NBSP}+{NBSP}6 is worse. '
-             f'No double on 8{NBSP}+{NBSP}5{NBSP}+{NBSP}3.', 'Regular', None),
+             None),
             ('Six decks. Dealer stands on soft 17. Peek found no blackjack. '
              'Visible cards removed.', 'Regular', 'muted'),
-            ('Exact hit and stand values in this model. '
-             'Original split path is approximate.', 'Regular', None),
             ('Recorded source: 23a42e6.', 'SemiBold', 'muted'),
         ]
         for text, face, role in paragraphs:

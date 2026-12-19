@@ -43,6 +43,11 @@ reports is `bj.__version__`.
   The library keeps the flags `nanobind_add_module` gave those sources, size
   optimization, no stack protector in Release and hidden symbols, so the
   module runs the same code (#99).
+* The Obscur editions of the saved example figure, in `docs`, open on the headline
+  The same total can mean a different decision, and keep two notes in place of five:
+  what the values measure and the rules they assume. The renderer, the figure
+  record and the two records that name the renderer by hash moved with it. The
+  Clair editions and every saved value are as before.
 
 ## [0.2.0], 2026-12-07
 
