@@ -23,6 +23,14 @@ reports is `bj.__version__`.
   that file. The predicted medians of its timing plans are in
   `docs/compiled-latency-predictions.md`, committed before any timed sample.
   CI builds it on Linux and Windows and runs its smoke plan (#99).
+* `tools/compiled_latency.py` turns the plans `bj_latency` saves into one results
+  file with the p50, p99, p99.9 and largest sample of every run, and an interval
+  for p99 and p99.9 from the order statistics of the samples. `--check` computes
+  every one of them again from the saved histograms and fails on any that
+  differs, on a run with too few samples and on a value that left the Python
+  reference by more than `1e-12`.
+* A CI job builds `bj_latency` with AddressSanitizer and UndefinedBehaviorSanitizer
+  on Linux and runs its smoke plan.
 
 ### Changed
 * `bj.core.normalize_shoe` gives a tuple or list of ten counts whose type is
