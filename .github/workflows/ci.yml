@@ -57,6 +57,37 @@ jobs:
         run: >-
           python -m pytest -q tests/test_compiled_core.py tests/test_compiled_actions.py
           tests/test_compiled_benchmark.py tests/test_compiled_kept_tables.py
+          tests/test_latency_reference.py
+
+  # The native timing harness links the core's static library with no Python
+  # or nanobind in the build. This builds it with the two commands at the top
+  # of compiled_core/CMakeLists.txt and checks every value it gets from the
+  # core against the Python reference in compiled_core/latency. On Windows the
+  # Visual Studio generator builds Debug when no configuration is named, which
+  # is enough for the smoke plan.
+  latency-harness:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: cmake -S compiled_core -B build/latency -DBJ_BUILD_LATENCY=ON
+      - run: cmake --build build/latency --target bj_latency
+      - name: Nothing in the build names nanobind
+        shell: bash
+        run: |
+          if grep -ril nanobind build/latency; then
+            echo "the harness build names nanobind" >&2
+            exit 1
+          fi
+      - name: Compare every value with the Python reference
+        shell: bash
+        run: |
+          harness=$(find build/latency -type f \( -name bj_latency -o -name bj_latency.exe \) | head -n 1)
+          "$harness" --plan smoke
 
   installed-calculation:
     strategy:

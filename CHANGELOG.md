@@ -15,6 +15,14 @@ reports is `bj.__version__`.
 * Four more saved runs time both checks plans before and after the change
   below, in `docs/compiled-benchmark-plain-int-*.json`, with the section
   Cheaper checks on plain int counts in `docs/compiled-core.md` (#98).
+* `bj_latency`, a native timing harness for the compiled core, behind the
+  CMake option `BJ_BUILD_LATENCY`. It links the core's new static library
+  with no Python or nanobind in the build, checks every value it gets
+  against `compiled_core/latency/reference.txt` and fails the run on any
+  difference above `1e-12`. `tools/latency_reference.py` writes and checks
+  that file. The predicted medians of its timing plans are in
+  `docs/compiled-latency-predictions.md`, committed before any timed sample.
+  CI builds it on Linux and Windows and runs its smoke plan (#99).
 
 ### Changed
 * `bj.core.normalize_shoe` gives a tuple or list of ten counts whose type is
@@ -22,6 +30,11 @@ reports is `bj.__version__`.
   as before. In the saved runs the checks of a warm public call fell from
   about 4 us to under 1 us on the core route and on the Python dealer route
   (#98).
+* The compiled core builds as a static library, `bj_core`, that the Python
+  module links. The module is built only under scikit-build-core, as before.
+  The library keeps the flags `nanobind_add_module` gave those sources, size
+  optimization, no stack protector in Release and hidden symbols, so the
+  module runs the same code (#99).
 
 ## [0.2.0], 2026-12-07
 

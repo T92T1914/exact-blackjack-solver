@@ -8,24 +8,12 @@
 #include <stdexcept>
 #include <utility>
 
+#include "build_info.hpp"
 #include "dealer.hpp"
 #include "kept.hpp"
 #include "player.hpp"
 
 namespace nb = nanobind;
-
-#define BJ_TEXT_(value) #value
-#define BJ_TEXT(value) BJ_TEXT_(value)
-// Clang comes first because clang-cl defines _MSC_VER too.
-#if defined(__clang__)
-#define BJ_COMPILER "Clang " __clang_version__
-#elif defined(_MSC_VER)
-#define BJ_COMPILER "MSVC " BJ_TEXT(_MSC_FULL_VER)
-#elif defined(__GNUC__)
-#define BJ_COMPILER "GCC " __VERSION__
-#else
-#define BJ_COMPILER "unknown"
-#endif
 
 NB_MODULE(_bj_compiled_core, m) {
   m.doc() =
