@@ -4,10 +4,10 @@
 [![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-The same total can call for different decisions. I wanted to follow
-that difference down to the cards left in the shoe, then check the calculations
-with an independent simulation. The tool shows each action value and the
-margin between the best two choices so a close decision is visible.
+The same total can call for different decisions. This project follows that
+difference down to the cards left in the shoe and checks the calculations with
+an independent simulation. The tool shows each action value and the margin
+between the best two choices so a close decision is visible.
 
 A composition dependent blackjack solver that enumerates action values from
 the remaining cards using binary floating point. The original/default path
@@ -20,8 +20,8 @@ arithmetic, Monte Carlo estimates or learned predictions.
 
 [Run it](#run-it) | [Supported calculation models](#supported-calculation-models) | [A complete H17 ace calculation](#a-complete-h17-ace-calculation) | [A worked decision](#a-worked-decision) | [How it works](#how-it-works) | [The derived chart](#the-chart-the-solver-derives) | [What this does not prove](#what-this-does-not-prove)
 
-I extracted and generalized this from a larger private project. This repository
-contains the solver, dealer model and verification harness, with a standalone
+The solver was extracted and generalized from a larger private project. This
+repository contains the solver, dealer model and verification harness, with a standalone
 CLI and test suite. It runs locally on Python 3.11+ and needs no account or
 network connection to calculate a decision.
 
@@ -73,7 +73,7 @@ provide the `bj-advise` command. Runtime and table generation time depend on
 the machine. The ordinary test command excludes the long statistical runs.
 
 Python 3.11+ and `numpy` (used only by the Monte Carlo harness). CI lints and
-runs the suite on Python 3.11, 3.12 and 3.13. Two more examples are `bj-advise T,6 T` and `bj-advise A,7 3`; `--decks`, `--h17` and
+runs the suite on Python 3.11, 3.12 and 3.13. Two more examples are `bj-advise T,6 T` and `bj-advise A,7 3`. `--decks`, `--h17` and
 `--no-das` change the table (`bj-advise 6,5 A --h17` is a dealer hits soft 17
 table). The [contribution guide](CONTRIBUTING.md) includes the longer statistical
 checks and the environment commands for PowerShell and other shells.
@@ -304,9 +304,9 @@ It is not an exact joint split optimum or a guarantee about play outcomes.
 
 A total based strategy chart combines hands that can leave different cards
 in the shoe. Under the default rules, two unsplit hands totaling 16 against a
-dealer ten can therefore have different best actions. I wanted the calculation
-to show that difference instead of hiding it behind the total. The solver
-values the available actions from the remaining card counts. The generated
+dealer ten can therefore have different best actions. The solver values the
+available actions from the remaining card counts, so that difference is not
+hidden behind the total. The generated
 chart is a summary of those calculations under the selected rules.
 
 For 10 + 6 against a dealer ten, hitting leads the next available action by
@@ -353,7 +353,7 @@ flowchart TD
     D --> S
     P --> H
     S --> DD["dealer_distribution(upcard, shoe)<br/>P(17) … P(21), P(bust): the hole card conditioned<br/>on the peek, every dealer draw without replacement"]
-    DD --> O["outcome per unit staked: +1 win, 0 push, −1 loss<br/>(×2 when doubled; a natural is paid 3:2 before any of this)"]
+    DD --> O["outcome per unit staked: +1 win, 0 push, −1 loss<br/>(×2 when doubled, and a natural is paid 3:2 before any of this)"]
 ```
 
 Three details carry most of the weight, and each has a test with its name on it:
@@ -484,8 +484,8 @@ core's route checked its arguments.
 
 `python demo.py --table` prices all 350 cells of a printed basic strategy chart
 with the solver (including split approximations), every hard total averaged over its two card
-compositions, every soft total, every pair with and without double after split
-, and prints the result as Markdown. What follows is that output, pasted
+compositions, every soft total, every pair with and without double after split,
+and prints the result as Markdown. What follows is that output, pasted
 verbatim. `tests/test_chart.py` parses this section back out of the README and
 compares it cell by cell with `derive_table()`, so it cannot silently drift from
 the code.
@@ -611,10 +611,10 @@ separate from this command. Current results are available in the linked CI run.
   A solver allowed to read it would be trivial and useless. Every hard problem
   here exists because it is restricted to legitimate information.
 * Split values in the ordinary interface are approximations. For two hands
-  with no resplit on the six deck table, I compared the default with the two
+  with no resplit on the six deck table, the default was compared with the two
   hand common shoe value in all 100 pair and upcard cells. The default is never
   higher by more than rounding, the largest gap is 0.000538738 units for 2,2
-  against 4, and no best action changes. I ran the same comparison with the
+  against 4, and no best action changes. The same comparison was run with the
   dealer hitting soft 17 and with no double after split, one change at a time
   and then both together, and the result has the same shape: never higher by
   more than rounding, no best action changes, and a largest gap of 0.000541544
@@ -637,18 +637,18 @@ separate from this command. Current results are available in the linked CI run.
   action changes under the bound. Where split is not the best action, the
   closest call is 3,3 against 8, where split valued at the bound trails the
   best action by 0.0106 units.
-  I ran the resplit comparison with the dealer hitting soft 17 and with no
-  double after split too, one change at a time and then both together. The
+  The resplit comparison was also run with the dealer hitting soft 17 and with
+  no double after split, one change at a time and then both together. The
   result has the same shape: the default is above the bound in four cells under
   H17 and five without double after split, by at most 0.000009928 units, below
   it by at most 0.000500758 units, and no best action changes. With both
   changes it is above the bound in six cells by at most 0.000009248 units and
-  below it by at most 0.000094955 units, and no best action changes. I also
-  ran the two hand comparison with one, two, four and eight decks. It is never higher
+  below it by at most 0.000094955 units, and no best action changes. The two
+  hand comparison was also run with one, two, four and eight decks. It is never higher
   by more than rounding there either, and no best action changes. The largest
   gap is 0.004040552 units for 3,3 against 2 with one deck, and it shrinks as decks
-  are added, to 0.000360496 units for 2,2 against 4 with eight. I ran the
-  resplit comparison at those deck counts too. With one deck the default is
+  are added, to 0.000360496 units for 2,2 against 4 with eight. The
+  resplit comparison covers those deck counts too. With one deck the default is
   never above the bound, with two decks it is above in one cell, with four in
   three and with eight in five, by at most 0.000007468 units. It is below the
   bound by at most 0.003897397 units with one deck, and the gap shrinks to
@@ -680,11 +680,11 @@ MIT
 
 ## Questions and contributions
 
-Found a problem or have a useful comparison? [Open an issue](https://github.com/T92T1914/exact-blackjack-solver/issues) with a small example I can run. The [contribution guide](CONTRIBUTING.md) covers setup, checks and the evidence to include with a change.
+Problems and useful comparisons can be reported by [opening an issue](https://github.com/T92T1914/exact-blackjack-solver/issues) with a small runnable example. The [contribution guide](CONTRIBUTING.md) covers setup, checks and the evidence to include with a change.
 
 ## Engineering skills in this project
 
-This project gives me a concrete way to work on dynamic programming, state representation and independent verification. I want someone to be able to inspect a result, reproduce it and see where the supported model stops.
+The project covers dynamic programming, state representation and independent verification. A reader can inspect a result, reproduce it and see where the supported model stops.
 
 - State and caching. Follow the composition dependent calculation and memoized states. [Inspect the work](README.md#how-it-works).
 - Independent checks. Read how exact calculations and simulation are compared. [Inspect the work](README.md#what-is-verified-and-how).
