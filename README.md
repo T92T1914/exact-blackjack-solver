@@ -353,7 +353,7 @@ flowchart TD
     D --> S
     P --> H
     S --> DD["dealer_distribution(upcard, shoe)<br/>P(17) … P(21), P(bust): the hole card conditioned<br/>on the peek, every dealer draw without replacement"]
-    DD --> O["outcome per unit staked: +1 win, 0 push, −1 loss<br/>(×2 when doubled; a natural is paid 3:2 before any of this)"]
+    DD --> O["outcome per unit staked: +1 win, 0 push, −1 loss<br/>(×2 when doubled, and a natural is paid 3:2 before any of this)"]
 ```
 
 Three details carry most of the weight, and each has a test with its name on it:
@@ -672,7 +672,7 @@ MIT
 
 ## Questions and contributions
 
-Found a problem or have a useful comparison? [Open an issue](https://github.com/T92T1914/exact-blackjack-solver/issues) with a small runnable example. The [contribution guide](CONTRIBUTING.md) covers setup, checks and the evidence to include with a change.
+Problems and useful comparisons can be reported by [opening an issue](https://github.com/T92T1914/exact-blackjack-solver/issues) with a small runnable example. The [contribution guide](CONTRIBUTING.md) covers setup, checks and the evidence to include with a change.
 
 ## Engineering skills in this project
 
