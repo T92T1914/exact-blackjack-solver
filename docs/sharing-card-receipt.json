@@ -2,7 +2,7 @@
   "schema_version": 1,
   "content": {
     "title": "Exact Blackjack Solver",
-    "subtitle": "Same total. Different decision.",
+    "subtitle": "The same total can mean a different decision.",
     "panels": [
       [
         "10 + 6",
@@ -15,18 +15,18 @@
         "-0.539887 / original wager"
       ]
     ],
-    "context": "Both total 16 | Dealer shows 10 | Saved six-deck example",
+    "context": "Both total 16 | Dealer shows 10 | Saved six deck example",
     "footer": "Original split path approximate. Bounded models have own limits.",
     "source_sha256": "1ac4d099c647d3db974e53258639c884c61d86b1ca4e84011e5b7fed1138001c"
   },
   "inputs_sha256_lf": {
-    "tools/render_share_preview.py": "c06472b08302a1202135de8abccc48a6863ed547c9635fef44ef790a2b54c22a",
-    "docs/sharing-card.json": "6a005b344496b932ad6e8a1781a216993dc0d5e9e2f5717ebabc84d355d0c832",
+    "tools/render_share_preview.py": "c7ecee43df50f21c4bb5a2d7c004f39271672023f8b0072cff50766ff5351d61",
+    "docs/sharing-card.json": "7a460f78b0b4cbbc919e2b5f1c960802310dcc3bb614b76effd1af9ef803eaf5",
     "docs/visual-example-data.json": "1ac4d099c647d3db974e53258639c884c61d86b1ca4e84011e5b7fed1138001c",
     "presentation/tokens.json": "a49f96e5b2cfcd8a29ef426bc9969be96a701faa5c69f3e22b3f52a534242aa5",
     "tools/render_composition_figure.py": "729224a130e345ef6bd7ceddc2ce7fc52781c9a2855d84eba5c98879b8b05e61"
   },
-  "png_sha256": "5dd66de295368509aef8cbc873f6b90ec9e31ea677fd8ff457bf967f8e6bbeb9",
+  "png_sha256": "3101519e7000af28f68692be59114efb2efcaef555294237eab7d83267f7e01f",
   "dimensions": [
     1800,
     900
@@ -71,23 +71,23 @@
       "size": 76
     },
     {
-      "text": "Same total. Different decision.",
+      "text": "The same total can mean a different decision.",
       "face": "Inter-SemiBold",
       "bounds": [
         72,
         185,
-        741,
+        1082,
         222
       ],
       "size": 46
     },
     {
-      "text": "Both total 16 | Dealer shows 10 | Saved six-deck example",
+      "text": "Both total 16 | Dealer shows 10 | Saved six deck example",
       "face": "Inter-Regular",
       "bounds": [
         72,
         259,
-        1200,
+        1194,
         309
       ],
       "size": 42

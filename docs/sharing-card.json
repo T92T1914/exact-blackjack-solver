@@ -1,7 +1,7 @@
 {
   "repo": "exact-blackjack-solver",
   "title": "Exact Blackjack Solver",
-  "subtitle": "Same total. Different decision.",
+  "subtitle": "The same total can mean a different decision.",
   "description": "Compare saved action values worked out from the cards left in the shoe. The default split calculation is an approximation. The models that split work through every way their split hands can play out.",
   "helper": "render_composition_figure",
   "tokens": "presentation/tokens.json",
@@ -15,5 +15,5 @@
   "page_urls": {
     "site/index.html": "https://t92t1914.github.io/exact-blackjack-solver/"
   },
-  "alt": "Exact Blackjack Solver. Same total, different decision."
+  "alt": "Exact Blackjack Solver. The same total can mean a different decision."
 }

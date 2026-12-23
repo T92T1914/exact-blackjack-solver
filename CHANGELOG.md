@@ -7,6 +7,11 @@ reports is `bj.__version__`.
 
 ## [Unreleased]
 
+### Changed
+* The sharing card and the site's sharing metadata open on the sentence "The same
+  total can mean a different decision.", and the Obscur composition images in
+  `site/index.html` declare the size of their files.
+
 ### Added
 * `tools/compiled_benchmark.py --plan dealer-checks` times the three dealer
   requests warm on four routes, so that one comparison has neither side check
