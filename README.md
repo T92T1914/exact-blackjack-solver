@@ -536,7 +536,7 @@ Basic strategy derived by the solver (split approximations apply): 6 decks, deal
 | 3,3 | Ph | Ph | P | P | P | P | H | H | H | H |
 | 2,2 | Ph | Ph | P | P | P | P | H | H | H | H |
 
-Legend: **H** hit; **S** stand; **D** double, else hit; **Ds** double, else stand; **P** split; **Ph** split only if doubling after a split is allowed, else play the hard total
+Legend: **H** hit. **S** stand. **D** double, else hit. **Ds** double, else stand. **P** split. **Ph** split only if doubling after a split is allowed, else play the hard total.
 <!-- chart:end -->
 
 </details>

@@ -128,7 +128,7 @@ def render_chart(chart: Mapping[str, Chart], *, title: str | None = None) -> str
         for label, codes in _ROWS[key](chart[key]):
             out.append(f'| {label} | ' + ' | '.join(codes) + ' |')
         out.append('')
-    out.append('Legend: ' + '; '.join(f'**{code}** {meaning}' for code, meaning in LEGEND))
+    out.append('Legend: ' + ' '.join(f'**{code}** {meaning}.' for code, meaning in LEGEND))
     return '\n'.join(out)
 
 
