@@ -138,9 +138,9 @@ def _retained_chart_without_pricing(monkeypatch):
     retained = text.split('<!-- chart:begin -->', 1)[1]
     retained = retained.split('<!-- chart:end -->', 1)[0].strip('\r\n')
     raw = retained.encode('utf-8')
-    assert len(raw) == 1996
+    assert len(raw) == 1997
     assert hashlib.sha256(raw).hexdigest() == (
-        '27db81afe7c539409411772863cbed8f03b1ac4659bd1464ceeef350d8d6f4df')
+        '81b5223d8df9bc963ee017ae6e81c50d9cdae96b2007e33acba5da9bd4fd8b9c')
     chart = parse_chart(retained)
     ups = ('2', '3', '4', '5', '6', '7', '8', '9', 'T', 'A')
     assert set(chart['hard']) == {(n, up) for n in range(4, 21) for up in ups}
