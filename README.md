@@ -463,14 +463,22 @@ inspector admits and displays saved files without invoking numerical code.
 
 An optional [compiled core](docs/compiled-core.md) in C++ covers the dealer
 distribution and the stand, hit and double values, not splits, and is tested
-against the Python route within 1e-12. In one saved run on one desktop, Python
-took 28 to 66 times as long as the core on six cold requests, and on the same
-requests repeated the core took longer on all six, by less than 5 percent on the
-dealer and about 7 times as long on the hands, where only the core's route
-checks its arguments, and in later runs where neither route checked during the
-timing, Python took 3.3 to 3.4 times as long as the core's own function on the
-repeated hands, while on the repeated dealer requests that function took 1.5
-to 1.6 times as long as Python's.
+against the Python route within 1e-12. The timings below are saved runs on one
+desktop. In the [kept tables run](docs/compiled-benchmark-kept-tables.json),
+Python took 28 to 66 times as long as the core on six cold requests. On the same
+requests repeated, the core took longer on all six in that run, by less than 5
+percent on the dealer and about 7 times as long on the hands, where only the
+core's route checked its arguments. Two later runs removed the checks from both
+sides of the timing. In the [hands run](docs/compiled-benchmark-hand-checks.json),
+Python took 3.3 to 3.4 times as long as the core's own function on the repeated
+hands. In the [dealer run](docs/compiled-benchmark-dealer-checks.json), that
+function took 1.5 to 1.6 times as long as Python's on the repeated dealer
+requests. The checks have since been made cheaper for shoes given as plain int
+counts. In the [latest runs](docs/compiled-core.md#cheaper-checks-on-plain-int-counts),
+which time the same routes again after that change, the core still took longer on
+all six repeated requests. Python took 0.74 to 0.78 times as long as the core on
+the dealer and 0.54 to 0.58 times as long on the hands, where again only the
+core's route checked its arguments.
 
 ## The chart the solver derives
 
