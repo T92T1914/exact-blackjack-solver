@@ -38,6 +38,8 @@ reports is `bj.__version__`.
   on Linux and runs its smoke plan.
 
 ### Changed
+* The joint split page of the project site states its comparison in the third
+  person.
 * Both pages of the project site declare an icon, `site/icon.svg`, so a browser
   no longer asks for a missing `favicon.ico`.
 * The engineering section of the project site reads in the third person, as the
