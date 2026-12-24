@@ -36,6 +36,8 @@ reports is `bj.__version__`.
   on Linux and runs its smoke plan.
 
 ### Changed
+* The engineering section of the project site reads in the third person, as the
+  README does.
 * The project site's footer links the record behind the saved examples and no
   longer prints its source revision.
 * `bj.core.normalize` finds `2` to `9` at its first lookup, as it already found
