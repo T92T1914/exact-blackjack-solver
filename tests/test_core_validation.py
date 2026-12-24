@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from bj import core
-from bj.core import CARDS_PER_DECK, fresh_shoe, normalize_shoe, shoe_size
+from bj.core import CARDS_PER_DECK, RANKS, fresh_shoe, normalize, normalize_shoe, shoe_size
 
 
 @pytest.mark.parametrize('decks', [0, -1, True, False, 1.5, 2.0, '6', None])
@@ -148,3 +148,67 @@ def test_plain_int_counts_skip_the_abstract_base_class_check(monkeypatch):
     # The same counts through an iterator take the general path, so the patch is live.
     with pytest.raises(AssertionError, match='the general path ran'):
         normalize_shoe(iter(fresh_shoe(6)))
+
+
+# A rank whose type is exactly str, or an int once it is turned into text, is
+# looked up first in core._PLAIN, which holds every rank. A rank of any other
+# type is looked up in core._ALIASES, which lacks 2 to 9, and so is the
+# stripped upper case text of whatever the first lookup misses.
+
+class _NoLookup(dict):
+    """Stands in for core._ALIASES, so any use of it fails the test."""
+
+    def get(self, *_arguments):
+        raise AssertionError('the second table was used')
+
+
+def test_every_spelling_in_the_new_table_is_found_at_the_first_lookup(monkeypatch):
+    spellings = {**core._ALIASES, **{rank: rank for rank in RANKS}}
+    # The first lookup misses a padded spelling.
+    assert {text: normalize(f' {text} ') for text in spellings} == spellings
+    monkeypatch.setattr(core, '_ALIASES', _NoLookup())
+    assert {text: normalize(text) for text in spellings} == spellings
+    assert [normalize(number) for number in range(1, 11)] == list(RANKS)
+    with pytest.raises(AssertionError, match='the second table was used'):
+        normalize(' 6 ')
+
+
+class _Shown(str):
+    """Equal to its text and hashed like it, but str() gives something else."""
+
+    def __str__(self):
+        return 'shown'
+
+
+class _Label(str, enum.Enum):
+    SIX = '6'
+
+
+@pytest.mark.parametrize(('rank', 'shown'), [
+    ('', "''"), ('0', "'0'"), ('11', "'11'"), ('66', "'66'"), ('six', "'six'"), ('X', "'X'"),
+    (0, "'0'"), (11, "'11'"), (-6, "'-6'"), (True, "'True'"), (False, "'False'"),
+    (6.0, '6.0'), (None, 'None'), (b'6', "b'6'"), (('6',), "('6',)"),
+    (np.int64(11), repr(np.int64(11))), (np.float64(6), repr(np.float64(6))),
+    (_Shown('6'), "'6'"), (_Label.SIX, "<_Label.SIX: '6'>"),
+])
+def test_a_refused_rank_is_named_in_the_message(rank, shown):
+    with pytest.raises(ValueError) as refusal:
+        normalize(rank)
+    assert str(refusal.value) == f'unknown card rank: {shown}'
+
+
+@pytest.mark.parametrize('rank', [np.int64(6), np.str_('6'), _Rank.THREE, '6\n', '\t6'])
+def test_a_rank_of_another_type_or_padded_comes_back_as_a_plain_str(rank):
+    found = normalize(rank)
+    assert found == str(rank).strip()
+    assert type(found) is str
+
+
+def test_a_str_subclass_equal_to_an_ace_is_found_by_its_text():
+    found = normalize(_Shown('A'))
+    assert found == 'A' and type(found) is str
+
+
+def test_a_rank_that_cannot_be_hashed_is_a_type_error():
+    with pytest.raises(TypeError, match='list'):
+        normalize([])

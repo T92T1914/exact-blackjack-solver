@@ -131,12 +131,16 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
         f'({link(bench.DEALER_CHECKS_RESULTS)}), that function took {min(slower):.1f} to '
         f"{max(slower):.1f} times as long as Python's on the repeated dealer requests. "
         'The checks have since been made cheaper for shoes given as plain int counts. In the '
-        '[latest runs](docs/compiled-core.md#cheaper-checks-on-plain-int-counts), which time '
-        'the same routes again after that change, the core still took longer on all six '
+        '[December 17 runs](docs/compiled-core.md#cheaper-checks-on-plain-int-counts) that time '
+        'the same routes after that change, the core still took longer on all six '
         f"repeated requests. Python took {min(after['dealer']):.2f} to "
         f"{max(after['dealer']):.2f} times as long as the core on the dealer and "
         f"{min(after['hand']):.2f} to {max(after['hand']):.2f} times as long on the hands, "
-        "where again only the core's route checked its arguments.")
+        "where again only the core's route checked its arguments. In the "
+        '[December 24 runs](docs/compiled-core.md#the-first-lookup-for-every-rank) after a '
+        'later change to the rank lookup, the core took longer on five of the six. The dealer '
+        'ten up, which that change does not affect, was too close to call.')
+    # tests/test_compiled_digit_rank_runs.py holds the direction of those last runs.
     covers = (
         '(docs/compiled-core.md) in C++ covers the dealer distribution and the '
         'stand, hit and double values, not splits, and is tested against the '

@@ -65,14 +65,16 @@ recomputes every summary from the saved samples and every saved value from the
 Python reference, and with the core installed it compares the core with the
 saved values too.
 
-Eight runs are saved. `docs/compiled-benchmark-results.json` is the first, from
+Twelve runs are saved. `docs/compiled-benchmark-results.json` is the first, from
 before the core kept anything between calls, and the check reads it with
 `--results`. `RESULTS` is the second, with the core keeping its tables. Both
 follow the `routes` plan in schema 1. `CHECKS_RESULTS` follows the `checks`
 plan and `DEALER_CHECKS_RESULTS` the `dealer-checks` plan. `PLAIN_INT_RUNS`
-holds the other four, both plans timed once before and once after plain int
-shoe counts took a shorter path through `bj.core.normalize_shoe`. A new run of
-any plan is saved in schema 2, which names its plan and the two routes of each
+holds four more, both plans timed once before and once after plain int shoe
+counts took a shorter path through `bj.core.normalize_shoe`, and
+`DIGIT_RANK_RUNS` the last four, around the change that lets
+`bj.core.normalize` find every rank at its first lookup. A new run of any plan
+is saved in schema 2, which names its plan and the two routes of each
 comparison, and adds the difference of the two means with its interval.
 """
 from __future__ import annotations
@@ -111,6 +113,13 @@ PLAIN_INT_RUNS = {
     ('checks', 'before'): ROOT / 'docs/compiled-benchmark-plain-int-hands-before.json',
     ('dealer-checks', 'after'): ROOT / 'docs/compiled-benchmark-plain-int-dealer.json',
     ('checks', 'after'): ROOT / 'docs/compiled-benchmark-plain-int-hands.json',
+}
+#: The same four around the lookup that finds every rank the first time in bj.core.normalize.
+DIGIT_RANK_RUNS = {
+    ('dealer-checks', 'before'): ROOT / 'docs/compiled-benchmark-digit-rank-dealer-before.json',
+    ('checks', 'before'): ROOT / 'docs/compiled-benchmark-digit-rank-hands-before.json',
+    ('dealer-checks', 'after'): ROOT / 'docs/compiled-benchmark-digit-rank-dealer.json',
+    ('checks', 'after'): ROOT / 'docs/compiled-benchmark-digit-rank-hands.json',
 }
 #: Schema 1 is the `routes` plan with Python over core rows. A new run writes schema 2.
 SCHEMA = 2

@@ -33,13 +33,21 @@ _ALIASES = {
     '10': 'T', 'T': 'T', 't': 'T',
     'J': 'T', 'j': 'T', 'Q': 'T', 'q': 'T', 'K': 'T', 'k': 'T',
 }
+#: the same table with '2' to '9' in it, for a rank whose type is exactly str
+_PLAIN = {**{r: r for r in RANKS}, **_ALIASES}
 
 
 def normalize(rank: CardLike) -> str:
-    """'K' -> 'T', 10 -> 'T', 'a' -> 'A'.  Raises ValueError on junk."""
+    """'K' -> 'T', 10 -> 'T', 'a' -> 'A'.  Raises ValueError on junk.
+
+    A plain str is looked up in `_PLAIN`, which holds every rank, so a '6'
+    costs the one lookup an 'A' does. A subclass of str can equal '6' and still
+    be refused, because its str() is what the second lookup reads, so '2' to
+    '9' are kept out of `_ALIASES`.
+    """
     if isinstance(rank, int):
         rank = str(rank)
-    r = _ALIASES.get(rank)
+    r = (_PLAIN if type(rank) is str else _ALIASES).get(rank)
     if r is not None:
         return r
     r = str(rank).strip().upper()
