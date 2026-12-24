@@ -33,6 +33,9 @@ reports is `bj.__version__`.
   on Linux and runs its smoke plan.
 
 ### Changed
+* The sharing card and the site's sharing metadata open on the sentence "The same
+  total can mean a different decision.", and the Obscur composition images in
+  `site/index.html` declare the size of their files.
 * The legend under the printed chart separates its six entries with periods,
   in the `--table` output and in the README copy of it. No cell changed.
 * `bj.core.normalize_shoe` gives a tuple or list of ten counts whose type is
