@@ -63,7 +63,7 @@ def content(config):
             ]
             for hand in data["hands"]
         ]
-        context = "Both total 16 | Dealer shows 10 | Saved six-deck example"
+        context = "Both total 16 | Dealer shows 10 | Saved six deck example"
         footer = "Original split path approximate. Bounded models have own limits."
     elif kind == "mcts":
         panels = [

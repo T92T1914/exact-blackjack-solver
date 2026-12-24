@@ -39,6 +39,9 @@ reports is `bj.__version__`.
 * `bj.core.normalize` finds `2` to `9` at its first lookup, as it already found
   the ace and the ten. Every accepted spelling, refusal and message is as
   before (#106).
+* The sharing card and the site's sharing metadata open on the sentence "The same
+  total can mean a different decision.", and the Obscur composition images in
+  `site/index.html` declare the size of their files.
 * The legend under the printed chart separates its six entries with periods,
   in the `--table` output and in the README copy of it. No cell changed.
 * `bj.core.normalize_shoe` gives a tuple or list of ten counts whose type is
