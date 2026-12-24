@@ -131,7 +131,7 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
         f'({link(bench.DEALER_CHECKS_RESULTS)}), that function took {min(slower):.1f} to '
         f"{max(slower):.1f} times as long as Python's on the repeated dealer requests. "
         'The checks have since been made cheaper for shoes given as plain int counts. In the '
-        '[latest runs](docs/compiled-core.md#cheaper-checks-on-plain-int-counts), which time '
+        '[December 17 runs](docs/compiled-core.md#cheaper-checks-on-plain-int-counts), which time '
         'the same routes again after that change, the core still took longer on all six '
         f"repeated requests. Python took {min(after['dealer']):.2f} to "
         f"{max(after['dealer']):.2f} times as long as the core on the dealer and "
