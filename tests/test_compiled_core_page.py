@@ -90,6 +90,15 @@ def warm_shares(kind: str) -> list[float]:
             for row in comparisons(SAVED, 'warm') if kinds[row['request']] == kind]
 
 
+def link(path: Path) -> str:
+    return path.relative_to(ROOT).as_posix()
+
+
+def plain_int_after(plan: str) -> list[dict]:
+    path = bench.PLAIN_INT_RUNS[plan, 'after']
+    return json.loads(path.read_text(encoding='utf-8'))['comparisons']
+
+
 def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison():
     cold, warm = comparisons(SAVED, 'cold'), comparisons(SAVED, 'warm')
     assert len(cold) == len(warm) == 6
@@ -103,19 +112,40 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
     high = round(max(row['ratio'] for row in cold))
     unchecked = [row['ratio'] for row in checks_rows('python', 'native')]
     slower = dealer_lookup_slowdown()
-    sentence = (f'Python took {low} to {high} times as long as the core on six cold requests, '
-                'and on the same requests repeated the core took longer on all six, by less '
-                'than 5 percent on the dealer and about 7 times as long on the hands, where '
-                "only the core's route checks its arguments, and in later runs where neither "
-                'route checked during the timing, Python took '
-                f"{min(unchecked):.1f} to {max(unchecked):.1f} times as long as the core's own "
-                'function on the repeated hands, while on the repeated dealer requests that '
-                f"function took {min(slower):.1f} to {max(slower):.1f} times as long as Python's.")
+    after = {kind: [row for row in plain_int_after(plan)
+                    if (row['numerator'], row['denominator']) == ('python', 'core')]
+             for kind, plan in (('dealer', 'dealer-checks'), ('hand', 'checks'))}
+    assert all(len(rows) == 3 and all(row['ratio_high'] < 1 for row in rows)
+               for rows in after.values())
+    after = {kind: [row['ratio'] for row in rows] for kind, rows in after.items()}
+    sentences = (
+        'The timings below are saved runs on one desktop. In the [kept tables run]'
+        f'({link(bench.RESULTS)}), Python took {low} to {high} times as long as the core on '
+        'six cold requests. On the same requests repeated, the core took longer on all six '
+        'in that run, by less than 5 percent on the dealer and about 7 times as long on the '
+        "hands, where only the core's route checked its arguments. Two later runs removed "
+        'the checks from both sides of the timing. In the [hands run]'
+        f'({link(bench.CHECKS_RESULTS)}), '
+        f'Python took {min(unchecked):.1f} to {max(unchecked):.1f} times as long as the '
+        "core's own function on the repeated hands. In the [dealer run]"
+        f'({link(bench.DEALER_CHECKS_RESULTS)}), that function took {min(slower):.1f} to '
+        f"{max(slower):.1f} times as long as Python's on the repeated dealer requests. "
+        'The checks have since been made cheaper for shoes given as plain int counts. In the '
+        '[latest runs](docs/compiled-core.md#cheaper-checks-on-plain-int-counts), which time '
+        'the same routes again after that change, the core still took longer on all six '
+        f"repeated requests. Python took {min(after['dealer']):.2f} to "
+        f"{max(after['dealer']):.2f} times as long as the core on the dealer and "
+        f"{min(after['hand']):.2f} to {max(after['hand']):.2f} times as long on the hands, "
+        "where again only the core's route checked its arguments.")
+    covers = (
+        '(docs/compiled-core.md) in C++ covers the dealer distribution and the '
+        'stand, hit and double values, not splits, and is tested against the '
+        'Python route within 1e-12. '
+    )
     readme = re.sub(r'\s+', ' ', README)
-    assert sentence in readme
-    # The extension's finish line allows the README at most two sentences on the core.
+    # The whole paragraph: what the core covers, then these sentences and no more.
     paragraph = readme.split('An optional [compiled core]', 1)[1].split(' ## ', 1)[0]
-    assert paragraph.count('. ') + paragraph.rstrip().endswith('.') == 2
+    assert paragraph.rstrip() == covers + sentences
     page = re.sub(r'\s+', ' ', PAGE)
     assert ('On the cold requests the core took less time than Python on all six. On the '
             'warm requests it took more on all six.') in page

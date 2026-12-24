@@ -36,6 +36,8 @@ reports is `bj.__version__`.
 * The sharing card and the site's sharing metadata open on the sentence "The same
   total can mean a different decision.", and the Obscur composition images in
   `site/index.html` declare the size of their files.
+* The legend under the printed chart separates its six entries with periods,
+  in the `--table` output and in the README copy of it. No cell changed.
 * `bj.core.normalize_shoe` gives a tuple or list of ten counts whose type is
   exactly `int` a shorter path, with every other input refused or converted
   as before. In the saved runs the checks of a warm public call fell from
