@@ -38,7 +38,7 @@ enumeration within the supported model. No split approximation is involved
 in this example. A three card 16 does not always call for standing. The
 particular composition matters.
 
-The figure's split limitation describes the original split path. Separately
+The original split path is approximate. Separately
 selected bounded common-shoe models have their own
 [information and settlement contracts](../README.md#supported-calculation-models).
 
@@ -103,4 +103,4 @@ wider reading column. These choices follow measurements of the actual GitHub
 columns, not an assumption that viewport width equals image width. Signed-out
 system appearance is covered. Signed-in appearance overrides remain unverified.
 
-Wide [Clair SVG](blackjack-composition-clair-wide.svg) and [Obscur SVG](blackjack-composition-obscur-wide.svg) preserve the original units, qualifications and Inter outlines. Narrow editions remain available above.
+Wide [Clair SVG](blackjack-composition-clair-wide.svg) and [Obscur SVG](blackjack-composition-obscur-wide.svg) carry the same values, units, notes and Inter outlines as the narrow editions. Narrow editions remain available above.

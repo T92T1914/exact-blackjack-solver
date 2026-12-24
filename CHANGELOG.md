@@ -70,8 +70,8 @@ reports is `bj.__version__`.
 * The Obscur editions of the saved example figure, in `docs`, open on the headline
   "The same total can mean a different decision." and keep two notes in place of
   five, one on what the values measure and one on the rules they assume. The renderer, the figure
-  record and the two records that name the renderer by hash moved with it. The
-  Clair editions and every saved value are as before (#101).
+  record and the two records that name the renderer by hash moved with it.
+  Every saved value is as before (#101).
 
 ## [0.2.0], 2026-12-07
 
