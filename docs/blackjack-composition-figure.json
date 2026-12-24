@@ -1,5 +1,5 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "evidence": {
     "retained_values": {
       "source_commit": "23a42e6",
@@ -60,11 +60,21 @@
     "backend": "Agg"
   },
   "layout": {
+    "clair": {
+      "width": 960,
+      "height": 1859,
+      "dpi": 200,
+      "labels_within_canvas": 19,
+      "minimum_font_points": 16.5,
+      "minimum_font_points_at_100_dpi": 33.0,
+      "floor_points_at_100_dpi": 30,
+      "minimum_inset_px": 12
+    },
     "obscur": {
       "width": 960,
-      "height": 1953,
+      "height": 1859,
       "dpi": 200,
-      "labels_within_canvas": 20,
+      "labels_within_canvas": 19,
       "minimum_font_points": 16.5,
       "minimum_font_points_at_100_dpi": 33.0,
       "floor_points_at_100_dpi": 30,
@@ -72,87 +82,25 @@
     }
   },
   "wide_layout": {
-    "obscur": {
+    "clair": {
       "width": 1800,
-      "height": 1208,
+      "height": 1121,
       "dpi": 200,
-      "labels_within_canvas": 20,
+      "labels_within_canvas": 19,
       "minimum_font_points": 15.0,
       "minimum_font_points_at_100_dpi": 30.0,
       "floor_points_at_100_dpi": 30,
       "minimum_inset_px": 12
-    }
-  },
-  "retained_clair": {
-    "note": "Clair editions are kept as first rendered. They were drawn with six Inter faces, including italics, and are not redrawn by this renderer.",
-    "token_revision": "7a57fe750ff50205a17e1d342106a0d3f2777159",
-    "layout": {
-      "width": 960,
-      "height": 2080,
-      "labels_within_canvas": 23,
-      "minimum_font_points": 11.8
     },
-    "wide_layout": {
+    "obscur": {
       "width": 1800,
-      "height": 1280,
-      "labels_within_canvas": 23,
-      "minimum_font_points": 12.0
-    },
-    "typography": {
-      "files": {
-        "Regular": {
-          "sha256": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
-          "postscript": "Inter-Regular",
-          "weight": 400,
-          "italic": false
-        },
-        "SemiBold": {
-          "sha256": "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3",
-          "postscript": "Inter-SemiBold",
-          "weight": 600,
-          "italic": false
-        },
-        "Bold": {
-          "sha256": "288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f",
-          "postscript": "Inter-Bold",
-          "weight": 700,
-          "italic": false
-        },
-        "Italic": {
-          "sha256": "bbc051dd204b5019a1aa0bc0ae2aa8a05ab13e7a3f979fa357631dc7feb6833a",
-          "postscript": "Inter-Italic",
-          "weight": 400,
-          "italic": true
-        },
-        "SemiBoldItalic": {
-          "sha256": "eff2930c3d3b35d3fcf5f76252b6baef4c3e907d9d2fde1d16cf5d417f8deef4",
-          "postscript": "Inter-SemiBoldItalic",
-          "weight": 600,
-          "italic": true
-        },
-        "BoldItalic": {
-          "sha256": "948405a16cdc62701da5f4005ed068ca5f4d27061d98f7974ccfc37831d9581d",
-          "postscript": "Inter-BoldItalic",
-          "weight": 700,
-          "italic": true
-        }
-      },
-      "painted_faces": [
-        "Regular",
-        "SemiBold",
-        "Bold",
-        "Italic",
-        "SemiBoldItalic",
-        "BoldItalic"
-      ],
-      "png": "Glyphs rasterized from explicit Inter files",
-      "svg": "Labels outlined from the same Inter files. Selectable explanations and data accompany them."
-    },
-    "files": {
-      "docs/blackjack-composition-clair.png": "95a1d4e7e0fbc8e3bd41732e9f30eb1b48357e1f0e778b608c8d72931dff934a",
-      "docs/blackjack-composition-clair.svg": "222ca0f698242de35bd7002df0d1a07915456ae4d44739977ecbe92efdb9decd",
-      "docs/blackjack-composition-clair-wide.png": "c42702344c746e04337ac0c0f0f932d32c73e67bfea099122a472015b74d8864",
-      "docs/blackjack-composition-clair-wide.svg": "c05a9f11afc2779362fae9f6e5561242f60d2c62123e5e89e78fd131eefafa4c"
+      "height": 1121,
+      "dpi": 200,
+      "labels_within_canvas": 19,
+      "minimum_font_points": 15.0,
+      "minimum_font_points_at_100_dpi": 30.0,
+      "floor_points_at_100_dpi": 30,
+      "minimum_inset_px": 12
     }
   },
   "typography": {
@@ -188,16 +136,16 @@
     "docs/visual-example-data.json": "1ac4d099c647d3db974e53258639c884c61d86b1ca4e84011e5b7fed1138001c",
     "presentation/tokens.json": "a49f96e5b2cfcd8a29ef426bc9969be96a701faa5c69f3e22b3f52a534242aa5",
     "tools/presentation.py": "5c29646294b5077b0fc07e01501323ee0b095035140694efaf460d5b5700a2b3",
-    "tools/render_composition_figure.py": "729224a130e345ef6bd7ceddc2ce7fc52781c9a2855d84eba5c98879b8b05e61"
+    "tools/render_composition_figure.py": "dcbf15ce711098431e87c562d59593e0a5d550fbf11485689e74751d8a9aa646"
   },
   "outputs_sha256": {
-    "docs/blackjack-composition-clair-wide.png": "c42702344c746e04337ac0c0f0f932d32c73e67bfea099122a472015b74d8864",
-    "docs/blackjack-composition-clair-wide.svg": "c05a9f11afc2779362fae9f6e5561242f60d2c62123e5e89e78fd131eefafa4c",
-    "docs/blackjack-composition-clair.png": "95a1d4e7e0fbc8e3bd41732e9f30eb1b48357e1f0e778b608c8d72931dff934a",
-    "docs/blackjack-composition-clair.svg": "222ca0f698242de35bd7002df0d1a07915456ae4d44739977ecbe92efdb9decd",
-    "docs/blackjack-composition-obscur-wide.png": "a2467cbac69bca6554ad5c43e4e08c2c84d12e917c8fd65eae1eb4bd5c5ff54e",
-    "docs/blackjack-composition-obscur-wide.svg": "8615856256d4e032db7ef6216b8d37982c0617355168aa822d466cf16be5a720",
-    "docs/blackjack-composition-obscur.png": "6b76ddc8cd135d5606465f7d96d5b31c059a8eb0e1cc76e7e8dd98919d839b3a",
-    "docs/blackjack-composition-obscur.svg": "c45a1e6108d36f6e0201673c284ef2ce37f5437c8325125efceb4582176a5558"
+    "docs/blackjack-composition-clair-wide.png": "c04a62060ac103301371f8bdc6de9654c13acadba98826e245a49fc5c986cf2a",
+    "docs/blackjack-composition-clair-wide.svg": "c8cd13f8885e2ea3c4b60c7f827e763ec1eb90ba829accb879a03bdb326e7aa6",
+    "docs/blackjack-composition-clair.png": "d5659785d2d4cf68dc539fcf39c1ca1e1461b24d3a934133c62841584ca2ce59",
+    "docs/blackjack-composition-clair.svg": "5e708942fa4e0c1d555d99a532de7158c31edc9435078cb3bce2d1a2b51ae078",
+    "docs/blackjack-composition-obscur-wide.png": "3e1152fa2dc51da72db614294d4d1bead92b93ecbb4be972ec9796c9ef5fc0b0",
+    "docs/blackjack-composition-obscur-wide.svg": "2b169502fa82b6e58ed8fee00751451d8057e39c49f6b485eaa547c70612e4d7",
+    "docs/blackjack-composition-obscur.png": "7bc284375965334c61e353a71ea2aa27fd593a5b8e8c98379960fbd196b49063",
+    "docs/blackjack-composition-obscur.svg": "6410fc52647532729664585867b30be0a5174ab0c5ac4b9ea0812938b8942960"
   }
 }

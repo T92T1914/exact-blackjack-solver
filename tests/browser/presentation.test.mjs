@@ -1670,7 +1670,7 @@ test('wide figure follows its container and preserves every delivered file', asy
     assert.equal(await visible.getAttribute('src'),`composition-${mode}-wide.png`);
     await visible.scrollIntoViewIfNeeded(); await visible.evaluate(e=>e.decode());
     assert.deepEqual(await visible.evaluate(e=>[e.naturalWidth,e.naturalHeight]),
-      mode==='clair'?[1800,1280]:[1800,1208]);
+      [1800,1121]);
     const destination=process.env.SOLVER_SCREENSHOT_DIR;
     if(destination){await mkdir(destination,{recursive:true});await visible.screenshot({path:path.join(destination,`composition-${mode}-wide.png`)});}
     await page.locator('#composition-figure').evaluate(e=>e.style.width='400px');

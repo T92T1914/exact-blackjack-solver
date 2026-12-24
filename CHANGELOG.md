@@ -38,6 +38,11 @@ reports is `bj.__version__`.
   on Linux and runs its smoke plan.
 
 ### Changed
+* The composition figure no longer prints the source revision inside its images.
+  The figure record keeps it. The Clair editions are redrawn with the same
+  layout, notes and three Inter faces as the Obscur editions.
+* The joint split page of the project site states its comparison in the third
+  person.
 * Both pages of the project site declare an icon, `site/icon.svg`, so a browser
   no longer asks for a missing `favicon.ico`.
 * The engineering section of the project site reads in the third person, as the
@@ -65,8 +70,8 @@ reports is `bj.__version__`.
 * The Obscur editions of the saved example figure, in `docs`, open on the headline
   "The same total can mean a different decision." and keep two notes in place of
   five, one on what the values measure and one on the rules they assume. The renderer, the figure
-  record and the two records that name the renderer by hash moved with it. The
-  Clair editions and every saved value are as before (#101).
+  record and the two records that name the renderer by hash moved with it.
+  Every saved value is as before (#101).
 
 ## [0.2.0], 2026-12-07
 

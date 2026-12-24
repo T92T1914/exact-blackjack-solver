@@ -22,14 +22,10 @@ def test_receipt_retains_negative_returns_margins_and_three_genuine_faces():
     assert evidence['displayed_actions'] == ['H', 'S']
     assert evidence['recommendation'] == ['Hit', 'Stand']
     assert 'No split approximation' in evidence['scope']
-    assert set(record['layout']) == set(record['wide_layout']) == {'obscur'}
-    assert record['retained_clair']['layout'] == {
-        'width': 960, 'height': 2080, 'labels_within_canvas': 23, 'minimum_font_points': 11.8}
+    assert set(record['layout']) == set(record['wide_layout']) == {'clair', 'obscur'}
     assert set(figure.FACES) == {'Regular', 'SemiBold', 'Bold'}
     assert set(record['typography']['painted_faces']) == set(figure.FACES)
     assert set(record['typography']['files']) == set(figure.FACES)
-    assert set(record['retained_clair']['typography']['files']) == {
-        'Regular', 'SemiBold', 'Bold', 'Italic', 'SemiBoldItalic', 'BoldItalic'}
     for name, (weight, italic) in figure.FACES.items():
         actual = record['typography']['files'][name]
         assert (actual['postscript'], actual['weight'], actual['italic']) == (
@@ -77,15 +73,21 @@ def test_painted_numeric_labels_retain_values_and_geometry_in_both_editions(suff
 
 
 @pytest.mark.parametrize("suffix", ["", "-wide"])
+def test_no_edition_paints_the_source_revision(suffix):
+    revision = figure.load_data()['source_commit']
+    for mode in ('clair', 'obscur'):
+        painted = comment_text(svg_root(mode, suffix))
+        assert 'Margin:' in painted
+        assert revision not in painted and 'Recorded source' not in painted
+
+
+@pytest.mark.parametrize("suffix", ["", "-wide"])
 def test_png_dimensions_and_metadata_match_the_vector_evidence(suffix):
     for mode in ('clair', 'obscur'):
         raw = (figure.ROOT / f'docs/blackjack-composition-{mode}{suffix}.png').read_bytes()
         assert raw[:8] == b'\x89PNG\r\n\x1a\n'
-        if mode == 'clair':
-            expected = (1800, 1280) if suffix else (960, 2080)
-        else:
-            layout = figure.check_outputs()['wide_layout' if suffix else 'layout']['obscur']
-            expected = (layout['width'], layout['height'])
+        layout = figure.check_outputs()['wide_layout' if suffix else 'layout'][mode]
+        expected = (layout['width'], layout['height'])
         assert struct.unpack('>II', raw[16:24]) == expected
         offset, description = 8, None
         while offset < len(raw):
@@ -109,8 +111,7 @@ def test_every_inter_face_supplies_outlines_without_an_external_font_dependency(
         for name in figure.FACES:
             assert f'id="Inter-{name}-' in raw
             assert any(value.startswith(f'#Inter-{name}-') for value in references)
-        if mode == 'obscur':
-            assert 'Italic' not in raw
+        assert 'Italic' not in raw
         assert 'DejaVu' not in raw and '<text' not in raw and '@font-face' not in raw
         for node in ET.fromstring(raw).iter():
             for name, value in node.attrib.items():

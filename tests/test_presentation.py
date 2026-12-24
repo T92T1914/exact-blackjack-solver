@@ -80,3 +80,11 @@ def test_every_built_page_declares_the_icon_it_ships():
     for page in ('site/index.html', 'presentation/joint-split.template.html'):
         text = (ROOT / page).read_text(encoding='utf-8')
         assert text.count('<link rel="icon" href="icon.svg" type="image/svg+xml">') == 1
+
+
+def test_project_site_pages_are_written_in_the_third_person():
+    first_person = re.compile(r'\b(?:I|me|my|mine|we|us|our)\b', re.IGNORECASE)
+    for page in ('site/index.html', 'presentation/joint-split.template.html'):
+        text = (ROOT / page).read_text(encoding='utf-8')
+        text = re.sub(r'<(script|style)\b.*?</\1>|<[^>]+>', ' ', text, flags=re.S)
+        assert first_person.findall(text) == [], page
