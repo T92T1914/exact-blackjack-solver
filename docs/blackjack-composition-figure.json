@@ -136,7 +136,7 @@
     "docs/visual-example-data.json": "1ac4d099c647d3db974e53258639c884c61d86b1ca4e84011e5b7fed1138001c",
     "presentation/tokens.json": "a49f96e5b2cfcd8a29ef426bc9969be96a701faa5c69f3e22b3f52a534242aa5",
     "tools/presentation.py": "5c29646294b5077b0fc07e01501323ee0b095035140694efaf460d5b5700a2b3",
-    "tools/render_composition_figure.py": "608704adc575be9a774dd283ca3a2ed94dfd1fb566e31edde16533f2fb3e6bb1"
+    "tools/render_composition_figure.py": "dcbf15ce711098431e87c562d59593e0a5d550fbf11485689e74751d8a9aa646"
   },
   "outputs_sha256": {
     "docs/blackjack-composition-clair-wide.png": "c04a62060ac103301371f8bdc6de9654c13acadba98826e245a49fc5c986cf2a",

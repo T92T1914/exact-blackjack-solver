@@ -311,7 +311,8 @@ def main():
                                       svg='Labels outlined from the same Inter files. '
                                           'Selectable explanations and data accompany them.'),
                       inputs_sha256_lf={name: digest(ROOT / name, text=True) for name in INPUTS},
-                      outputs_sha256={'docs/' + p.name: digest(p) for p in sorted(output.iterdir())})
+                      outputs_sha256={'docs/' + p.name: digest(p)
+                                      for p in sorted(output.iterdir())})
         for path in output.iterdir():
             (ROOT / 'docs' / path.name).write_bytes(path.read_bytes())
         (ROOT / MANIFEST).write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
