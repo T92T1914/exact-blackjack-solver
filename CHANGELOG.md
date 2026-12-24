@@ -36,6 +36,8 @@ reports is `bj.__version__`.
   on Linux and runs its smoke plan.
 
 ### Changed
+* The project site's footer links the record behind the saved examples and no
+  longer prints its source revision.
 * `bj.core.normalize` finds `2` to `9` at its first lookup, as it already found
   the ace and the ten. Every accepted spelling, refusal and message is as
   before (#106).
