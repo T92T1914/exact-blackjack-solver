@@ -70,3 +70,13 @@ def test_changed_tokens_fail_visibly(tmp_path, monkeypatch):
     monkeypatch.setattr(presentation, "ROOT", tmp_path)
     with pytest.raises(ValueError, match="Pinned Clair/Obscur tokens changed"):
         presentation.appearance_css()
+
+
+def test_every_built_page_declares_the_icon_it_ships():
+    icon = (ROOT / 'site/icon.svg').read_text(encoding='utf-8')
+    assert build_site.FILES['site/icon.svg'] == 'icon.svg'
+    assert set(re.findall(r'#[0-9a-f]{6}', icon)) <= {
+        '#000000', '#151515', '#999999', '#ffffff'}
+    for page in ('site/index.html', 'presentation/joint-split.template.html'):
+        text = (ROOT / page).read_text(encoding='utf-8')
+        assert text.count('<link rel="icon" href="icon.svg" type="image/svg+xml">') == 1

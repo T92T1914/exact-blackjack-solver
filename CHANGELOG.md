@@ -36,6 +36,8 @@ reports is `bj.__version__`.
   on Linux and runs its smoke plan.
 
 ### Changed
+* Both pages of the project site declare an icon, `site/icon.svg`, so a browser
+  no longer asks for a missing `favicon.ico`.
 * The engineering section of the project site reads in the third person, as the
   README does.
 * The project site's footer links the record behind the saved examples and no
