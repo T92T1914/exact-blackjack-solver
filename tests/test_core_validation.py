@@ -162,7 +162,7 @@ class _NoLookup(dict):
         raise AssertionError('the second table was used')
 
 
-def test_every_plain_spelling_is_found_at_the_first_lookup(monkeypatch):
+def test_every_spelling_in_the_new_table_is_found_at_the_first_lookup(monkeypatch):
     spellings = {**core._ALIASES, **{rank: rank for rank in RANKS}}
     # The first lookup misses a padded spelling.
     assert {text: normalize(f' {text} ') for text in spellings} == spellings

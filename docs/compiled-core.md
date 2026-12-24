@@ -1,6 +1,6 @@
 # Compiled core
 
-[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The hand checks run](compiled-benchmark-hand-checks.json) | [The dealer checks run](compiled-benchmark-dealer-checks.json) | [The plain int runs](#cheaper-checks-on-plain-int-counts) | [The benchmark](../tools/compiled_benchmark.py)
+[The wrapper](../bj/compiled_core.py) | [The C++ source](../compiled_core/src) | [Saved timings](compiled-benchmark-kept-tables.json) | [The first run](compiled-benchmark-results.json) | [The hand checks run](compiled-benchmark-hand-checks.json) | [The dealer checks run](compiled-benchmark-dealer-checks.json) | [The plain int runs](#cheaper-checks-on-plain-int-counts) | [The first lookup runs](#the-first-lookup-for-every-rank) | [The benchmark](../tools/compiled_benchmark.py)
 
 I wrote part of the default model again in C++ to see what it buys and to have
 a second implementation that has to match the first. The core holds the dealer
@@ -439,16 +439,18 @@ holds every rank when its type is exactly `str`, or when it is an int, which is
 turned into text first. A rank of any other type goes to the old table, which
 lacks `2` to `9`, because a subclass of `str` can equal `6` and print as
 something else, and such a rank has always been refused.
-`tests/test_core_validation.py` checks every plain spelling with the old table
-replaced by one that fails on use, and pins the message of 19 refused ranks.
+`tests/test_core_validation.py` checks every spelling the new table holds with
+the old table replaced by one that fails on use, and pins the message of 19
+refused ranks.
 
 Four more runs on the same desktop time both checks plans around that change, in
 the order dealer before, hands before, dealer after, hands after. The first two
 are at revision `0cfd504` and the last two at `c6e7a3d`. The first three results
 files were saved between 02:44 and 02:54 UTC on December 24, 2026, and the
 fourth at 03:40, because other work had the desktop in between. All four used
-one build of the core, which reports scikit-build-core 1.2.1 where the four runs
-above report 1.2.0. The files are
+one build of the core, made after the core became a static library, `bj_core`,
+which the build of the four runs above predates. It reports scikit-build-core
+1.2.1 where they report 1.2.0. The files are
 [compiled-benchmark-digit-rank-dealer-before.json](compiled-benchmark-digit-rank-dealer-before.json),
 [compiled-benchmark-digit-rank-hands-before.json](compiled-benchmark-digit-rank-hands-before.json),
 [compiled-benchmark-digit-rank-dealer.json](compiled-benchmark-digit-rank-dealer.json) and
@@ -466,24 +468,36 @@ the function behind it, with the bootstrap range of that difference:
 | dealer six up | core | 932 ns | 906 ns to 963 ns | 827 ns | 766 ns to 902 ns |
 | dealer ten up | core | 873 ns | 841 ns to 912 ns | 806 ns | 777 ns to 841 ns |
 
-Before the change the six up checks took 116 ns more than the larger of the
-other two on the Python route and 59 ns more on the core route. After it they
-took the least of the three on the Python route and 20 ns more than the ten up
-checks on the core route. Two readings of the result were fixed before the runs.
-The strict one asks the six up mean to lie between the other two means, and it
-fails on both routes. The looser one asks it to lie within the span of the other
-two ranges, and it holds on both. On the Python route it lies within the range
-of the ace alone, and on the core route within the range of the ten alone.
+On the Python route the six up checks took 116 ns more than the ace up checks
+before the change and 29 ns less after it. On the core route they took 148 ns
+more before and 49 ns more after. Two readings of the result were fixed before
+the runs. The strict one asks the six up mean to lie between the other two
+means. It fails on both routes before the change and on both after it. The
+looser one asks the six up mean to lie within the span of the other two ranges.
+It fails on both routes before the change and holds on both after it.
 
 The desktop was slower in the runs after the change. The routes that make no
 checks while they are timed, Python's hand route, unchecked and native, took 3.4
 to 43.6 percent longer than in the runs before, where on December 17 they moved
-by at most 8.1 percent. So these runs support a comparison of the three dealer
-requests within one run and no fall from one run to the next.
+by at most 8.1 percent. A fall or a rise from one run to the next is therefore
+not evidence here. Only the gaps between requests within a run can be.
 
-The hands show no gain, and the drift is too large to say whether there is one:
+On the Python route the run after the change is weak even within itself. The ace
+and the ten take the same lookup at both revisions, yet their checks differ by
+247 ns after the change against 8 ns before it. The looser reading proves little
+there, because the ten up checks set the upper end of its span at 991 ns, and
+the old excess of 116 ns over the ace would have passed too. On the core route
+the ace and the ten differ by 29 ns, and the old excess of 59 ns over the larger
+of the two would have put the six up mean at 865 ns, past the end of the span at
+841 ns. The six up range there runs to 902 ns, past that end as well, so the
+pass on the core route is weak evidence too.
 
-| Request | Core checks before | Core checks after | Python before | Python after |
+On the hands the core route's checks rose on all three requests, and so did the
+time of the whole Python hand route, which makes no checks there. Hard 16
+against ten could not gain, since `T` was already found at the first lookup. The
+drift is too large to say whether the other two gained.
+
+| Request | Core checks before | Core checks after | Python route before | Python route after |
 |---|---|---|---|---|
 | hard 5 against 2 | 1.09 us | 1.16 us | 685 ns | 780 ns |
 | hard 16 against ten | 887 ns | 1.13 us | 646 ns | 884 ns |

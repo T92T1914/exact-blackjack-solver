@@ -17,7 +17,7 @@ reports is `bj.__version__`.
   Cheaper checks on plain int counts in `docs/compiled-core.md` (#98).
 * Four more time both plans before and after `bj.core.normalize` finds `2` to
   `9` at its first lookup, in `docs/compiled-benchmark-digit-rank-*.json`, with
-  the section The first lookup for every rank in `docs/compiled-core.md`.
+  the section The first lookup for every rank in `docs/compiled-core.md` (#106).
 * `bj_latency`, a native timing harness for the compiled core, behind the
   CMake option `BJ_BUILD_LATENCY`. It links the core's new static library
   with no Python or nanobind in the build, checks every value it gets
@@ -38,7 +38,7 @@ reports is `bj.__version__`.
 ### Changed
 * `bj.core.normalize` finds `2` to `9` at its first lookup, as it already found
   the ace and the ten. Every accepted spelling, refusal and message is as
-  before.
+  before (#106).
 * The legend under the printed chart separates its six entries with periods,
   in the `--table` output and in the README copy of it. No cell changed.
 * `bj.core.normalize_shoe` gives a tuple or list of ten counts whose type is

@@ -100,9 +100,11 @@ def test_the_four_runs_follow_their_plans_on_one_desktop_at_two_revisions():
             f'The first two are at revision `{before[:7]}` and the last two at `{after[:7]}`.',
             f'saved between {saved[0][11:16]} and {saved[2][11:16]} UTC on December 24, 2026, '
             f'and the fourth at {saved[3][11:16]}',
-            f'reports scikit-build-core {first["software"]["scikit_build_core"]} where the four '
-            'runs above report 1.2.0'):
+            f'It reports scikit-build-core {first["software"]["scikit_build_core"]} where they '
+            'report 1.2.0'):
         assert text in TEXT, text
+    build = f'the four of December 24 one build from `{before[:7]}`, each made before'
+    assert build in re.sub(r'\s+', ' ', PAGE)
 
 
 def test_the_tables_are_the_saved_comparisons():
@@ -120,32 +122,24 @@ def test_the_tables_are_the_saved_comparisons():
                                   rows('checks', 'after', 'python', bench.NATIVE))]
     assert tables == [
         '| Request | Route | Before | Range | After | Range |', *checks,
-        '| Request | Core checks before | Core checks after | Python before | Python after |',
-        *hands]
+        '| Request | Core checks before | Core checks after | Python route before '
+        '| Python route after |', *hands]
 
 
-def test_the_six_up_checks_against_the_other_two_are_as_the_page_says():
-    def over(when, route):
-        six, others = split(when, route)
-        return six['difference_seconds'] - max(row['difference_seconds'] for row in others)
+def test_the_gap_between_six_up_and_ace_up_is_as_the_page_says():
+    def gap(when, route):
+        found = dealer(when, route)
+        return (found['dealer six up']['difference_seconds'] -
+                found['dealer ace up']['difference_seconds'])
 
-    assert (f'Before the change the six up checks took {ns(over("before", "python"))} more than '
-            f'the larger of the other two on the Python route and {ns(over("before", "core"))} '
-            'more on the core route.') in TEXT
-    six, others = split('after', 'python')
-    assert six['difference_seconds'] < min(row['difference_seconds'] for row in others)
-    after = dealer('after', 'core')
-    assert max(after, key=lambda name: after[name]['difference_seconds']) == 'dealer six up'
-    assert max(split('after', 'core')[1], key=lambda row: row['difference_seconds'])[
-        'request'] == 'dealer ten up'
-    assert (f'the least of the three on the Python route and {ns(over("after", "core"))} more than '
-            'the ten up checks on the core route.') in TEXT
+    assert (f'On the Python route the six up checks took {ns(gap("before", "python"))} more than '
+            f'the ace up checks before the change and {ns(-gap("after", "python"))} less after '
+            f'it. On the core route they took {ns(gap("before", "core"))} more before and '
+            f'{ns(gap("after", "core"))} more after.') in TEXT
 
 
-@pytest.mark.parametrize(('route', 'alone'), [
-    ('python', 'dealer ace up'), ('core', 'dealer ten up')])
-def test_the_strict_reading_fails_and_the_looser_one_holds(route, alone):
-    def readings(when):
+def test_the_strict_reading_fails_and_the_looser_one_holds_after_the_change():
+    def readings(when, route):
         six, others = split(when, route)
         means = [row['difference_seconds'] for row in others]
         value = six['difference_seconds']
@@ -153,33 +147,89 @@ def test_the_strict_reading_fails_and_the_looser_one_holds(route, alone):
                 min(row['difference_low'] for row in others) <= value
                 <= max(row['difference_high'] for row in others))
 
-    assert readings('before') == (False, False)
-    assert readings('after') == (False, True)
-    six, others = split('after', route)
-    assert [row['request'] for row in others
-            if row['difference_low'] <= six['difference_seconds'] <= row['difference_high']
-            ] == [alone]
-    assert ('The strict one asks the six up mean to lie between the other two means, and it '
-            'fails on both routes. The looser one asks it to lie within the span of the other '
-            'two ranges, and it holds on both.') in TEXT
+    for route in ('python', 'core'):
+        assert readings('before', route) == (False, False)
+        assert readings('after', route) == (False, True)
+    for text in (
+            'The strict one asks the six up mean to lie between the other two means. It fails on '
+            'both routes before the change and on both after it.',
+            'The looser one asks the six up mean to lie within the span of the other two ranges. '
+            'It fails on both routes before the change and holds on both after it.'):
+        assert text in TEXT, text
+
+
+def test_what_the_looser_reading_could_have_caught_is_as_the_page_says():
+    def apart(when, route):
+        found = dealer(when, route)
+        return abs(found['dealer ace up']['difference_seconds'] -
+                   found['dealer ten up']['difference_seconds'])
+
+    def excess(route):
+        six, others = split('before', route)
+        return six['difference_seconds'] - max(row['difference_seconds'] for row in others)
+
+    def end(route):
+        return max(row['difference_high'] for row in split('after', route)[1])
+
+    python, core = dealer('after', 'python'), dealer('after', 'core')
+    assert python['dealer ten up']['difference_high'] == end('python')
+    # On the Python route the old excess, which was over the ace, still fits the span.
+    assert dealer('before', 'python')['dealer six up']['difference_seconds'] - excess('python') \
+        == pytest.approx(dealer('before', 'python')['dealer ace up']['difference_seconds'])
+    assert python['dealer ace up']['difference_seconds'] + excess('python') < end('python')
+    # On the core route the old excess over the larger mean does not.
+    old = max(core[name]['difference_seconds'] for name in ('dealer ace up', 'dealer ten up')
+              ) + excess('core')
+    assert old > end('core')
+    assert core['dealer six up']['difference_high'] > end('core')
+    for text in (
+            f'their checks differ by {ns(apart("after", "python"))} after the change against '
+            f'{ns(apart("before", "python"))} before it.',
+            'because the ten up checks '
+            f'set the upper end of its span at {ns(end("python"))}, and the old excess of '
+            f'{ns(excess("python"))} over the ace would have passed too.',
+            f'On the core route the ace and the ten differ by {ns(apart("after", "core"))}, and '
+            f'the old excess of {ns(excess("core"))} over the larger of the two would have put '
+            f'the six up mean at {ns(old)}, past the end of the span at {ns(end("core"))}. The six '
+            f'up range there runs to {ns(core["dealer six up"]["difference_high"])}, past that '
+            'end as well,'):
+        assert text in TEXT, text
+
+
+def drift(runs: dict) -> list[float]:
+    """Percent change, before to after, of every route that makes no checks while timed."""
+    def means(when):
+        return [row[f'{side}_mean_seconds']
+                for plan, pair in (('dealer-checks', (bench.UNCHECKED, bench.NATIVE)),
+                                   ('checks', ('python', bench.NATIVE)))
+                for row in runs[plan, when]['comparisons']
+                if (row['numerator'], row['denominator']) == pair
+                for side in ('numerator', 'denominator')]
+
+    found = [100 * (after / before - 1) for before, after in zip(means('before'), means('after'))]
+    assert len(found) == 12
+    return found
 
 
 def test_the_drift_the_page_states_is_that_of_the_routes_with_no_checks():
-    drift = []
-    for plan, (top, bottom) in (('dealer-checks', (bench.UNCHECKED, bench.NATIVE)),
-                                ('checks', ('python', bench.NATIVE))):
-        for before, after in zip(rows(plan, 'before', top, bottom),
-                                 rows(plan, 'after', top, bottom)):
-            for side in ('numerator', 'denominator'):
-                key = f'{side}_mean_seconds'
-                drift.append(100 * (after[key] / before[key] - 1))
-    assert len(drift) == 12
-    assert (f'took {min(drift):.1f} to {max(drift):.1f} percent longer than in the runs '
-            'before') in TEXT
-    # No hand shows a fall in its checks, so the page reports no gain.
-    for before, after in zip(rows('checks', 'before', 'core', bench.NATIVE),
-                             rows('checks', 'after', 'core', bench.NATIVE)):
-        assert after['difference_seconds'] > before['difference_seconds']
+    earlier = {key: json.loads(path.read_text(encoding='utf-8'))
+               for key, path in bench.PLAIN_INT_RUNS.items()}
+    now = drift(RUNS)
+    assert min(now) > 0
+    assert ('The desktop was slower in the runs after the change. The routes that make no checks '
+            "while they are timed, Python's hand route, unchecked and native, took "
+            f'{min(now):.1f} to {max(now):.1f} percent longer than in the runs before, where on '
+            f'December 17 they moved by at most {max(map(abs, drift(earlier))):.1f} percent.'
+            ) in TEXT
+
+
+def test_the_hands_rose_on_both_routes():
+    for route, key in (('core', 'difference_seconds'), ('python', 'numerator_mean_seconds')):
+        for before, after in zip(rows('checks', 'before', route, bench.NATIVE),
+                                 rows('checks', 'after', route, bench.NATIVE)):
+            assert after[key] > before[key]
+    assert ("On the hands the core route's checks rose on all three requests, and so did the time "
+            'of the whole Python hand route, which makes no checks there.') in TEXT
 
 
 def test_the_python_route_is_faster_on_five_requests_and_the_ten_up_is_open():
@@ -191,6 +241,12 @@ def test_the_python_route_is_faster_on_five_requests_and_the_ten_up_is_open():
             f'a range of {ten["ratio_low"]:.3g} to {ten["ratio_high"]:.3g}, so that run does not '
             'show which route took less time there.') in TEXT
     assert len(found) == 5 and all(row['ratio_high'] < 1 for row in found.values())
+    earlier = [row['ratio_high'] for path in bench.PLAIN_INT_RUNS.values()
+               for row in json.loads(path.read_text(encoding='utf-8'))['comparisons']
+               if (row['numerator'], row['denominator']) == ('python', 'core')]
+    assert len(earlier) == 12 and max(earlier) < 1
+    assert ('On the other five requests the Python route took less time than the core route in the '
+            'runs after the change, as on all six in the runs above.') in TEXT
 
 
 def test_the_refused_ranks_the_page_counts_are_the_tests():

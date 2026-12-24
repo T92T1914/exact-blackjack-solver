@@ -474,11 +474,14 @@ Python took 3.3 to 3.4 times as long as the core's own function on the repeated
 hands. In the [dealer run](docs/compiled-benchmark-dealer-checks.json), that
 function took 1.5 to 1.6 times as long as Python's on the repeated dealer
 requests. The checks have since been made cheaper for shoes given as plain int
-counts. In the [December 17 runs](docs/compiled-core.md#cheaper-checks-on-plain-int-counts),
-which time the same routes again after that change, the core still took longer on
-all six repeated requests. Python took 0.74 to 0.78 times as long as the core on
-the dealer and 0.54 to 0.58 times as long on the hands, where again only the
-core's route checked its arguments.
+counts. In the [December 17 runs](docs/compiled-core.md#cheaper-checks-on-plain-int-counts)
+that time the same routes after that change, the core still took longer on all
+six repeated requests. Python took 0.74 to 0.78 times as long as the core on the
+dealer and 0.54 to 0.58 times as long on the hands, where again only the core's
+route checked its arguments. In the
+[December 24 runs](docs/compiled-core.md#the-first-lookup-for-every-rank) after a
+later change to the rank lookup, the core took longer on five of the six. The
+dealer ten up, which that change does not affect, was too close to call.
 
 ## The chart the solver derives
 
