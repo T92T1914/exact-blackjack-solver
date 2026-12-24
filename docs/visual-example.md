@@ -66,10 +66,8 @@ python tools/render_composition_figure.py --check
 ```
 
 The renderer checks each font's name, weight, italic flag and Latin glyph
-coverage. All three real faces supply labels in the final Obscur PNG and SVG
-editions, and none of them is italic. The Clair editions stay as they were first
-drawn, with six faces, and the renderer no longer redraws them. Their hashes are
-kept in the rendering record and checked.
+coverage. All three real faces supply labels in the PNG and SVG editions of both
+appearances, and none of them is italic.
 The [rendering record](blackjack-composition-figure.json) records font hashes,
 retained values, renderer and token identities, output hashes and layout bounds.
 PNG glyphs are rasterized from the supplied files. SVG glyphs are outlined from
@@ -77,12 +75,11 @@ the same files, so viewing them does not depend on installed Inter. Selectable
 explanations and the original numerical data accompany the images. No font
 files are distributed or downloaded.
 
-Every Obscur label is at least 30 pt at 100 dpi. That is 15 pt at the 200 dpi of
+Every label is at least 30 pt at 100 dpi. That is 15 pt at the 200 dpi of
 these files, 16.5 pt in the portrait edition. Text wraps by measured width, so
-the Obscur canvases are taller than the Clair ones: 960 by 1953 pixels in the
-portrait edition and 1800 by 1208 in the wide edition. The renderer refuses a
-label that comes within 12 px of its card or the canvas edge. The Clair editions
-keep their first sizes.
+the canvases grow to fit: 960 by 1859 pixels in the portrait edition and 1800 by
+1121 in the wide edition. The renderer refuses a
+label that comes within 12 px of its card or the canvas edge.
 
 In the Clair editions hit stays blue and stand amber. The Obscur editions use no
 hue, so the action names carry the difference. In both, the chosen value is bold,

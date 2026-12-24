@@ -17,8 +17,6 @@ MANIFEST = 'docs/blackjack-composition-figure.json'
 INPUTS = (DATA, 'presentation/tokens.json', 'tools/presentation.py',
           'tools/render_composition_figure.py')
 FACES = {'Regular': (400, False), 'SemiBold': (600, False), 'Bold': (700, False)}
-RETAINED_CLAIR = tuple(f'docs/blackjack-composition-clair{suffix}.{ext}'
-                       for suffix in ('', '-wide') for ext in ('png', 'svg'))
 ACTIONS = {'H': 'accent', 'S': 'warning'}
 
 
@@ -219,7 +217,6 @@ def draw(data, tokens, mode, files, output, wide=False):
              None),
             ('Six decks. Dealer stands on soft 17. Peek found no blackjack. '
              'Visible cards removed.', 'Regular', 'muted'),
-            ('Recorded source: 23a42e6.', 'SemiBold', 'muted'),
         ]
         for text, face, role in paragraphs:
             item = put(margin, cursor, text, small, face, roles[role] if role else None,
@@ -278,11 +275,6 @@ def check_outputs():
                 for ext in ('png', 'svg')}
     if set(record['outputs_sha256']) != expected:
         raise ValueError('Both PNG and SVG editions are required')
-    if set(record['retained_clair']['files']) != set(RETAINED_CLAIR):
-        raise ValueError('The retained Clair editions changed')
-    for name in RETAINED_CLAIR:
-        if record['retained_clair']['files'][name] != digest(ROOT / name):
-            raise ValueError(f'Figure output changed: retained Clair edition {name}')
     for name, checksum in record['outputs_sha256'].items():
         if digest(ROOT / name) != checksum:
             raise ValueError(f'Figure output changed: {name}')
@@ -306,36 +298,25 @@ def main():
     files, font_evidence = font_files(args.font_dir)
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp)
-        layouts = dict(obscur=draw(data, load_tokens(), 'obscur', files, output))
-        wide_layouts = dict(obscur=draw(data, load_tokens(), 'obscur', files, output, wide=True))
+        tokens = load_tokens()
+        layouts = {mode: draw(data, tokens, mode, files, output) for mode in ('clair', 'obscur')}
+        wide_layouts = {mode: draw(data, tokens, mode, files, output, wide=True)
+                        for mode in ('clair', 'obscur')}
         import matplotlib
-        old = json.loads((ROOT / MANIFEST).read_text(encoding='utf-8'))
-        retained = old.get('retained_clair') or dict(
-            note='Clair editions are kept as first rendered. They were drawn with six Inter '
-                 'faces, including italics, and are not redrawn by this renderer.',
-            token_revision=old['evidence']['token_revision'],
-            layout=old['layout']['clair'], wide_layout=old['wide_layout']['clair'],
-            typography=old['typography'],
-            files={name: old['outputs_sha256'][name] for name in RETAINED_CLAIR})
-        for name in RETAINED_CLAIR:
-            if digest(ROOT / name) != retained['files'][name]:
-                raise ValueError(f'Figure output changed: retained Clair edition {name}')
-        record = dict(schema_version=3, evidence=semantic_record(data),
+        record = dict(schema_version=4, evidence=semantic_record(data),
                       renderer=dict(matplotlib=matplotlib.__version__, backend='Agg'),
-                      layout=layouts, wide_layout=wide_layouts, retained_clair=retained,
+                      layout=layouts, wide_layout=wide_layouts,
                       typography=dict(files=font_evidence, painted_faces=list(FACES),
                                       png='Glyphs rasterized from explicit Inter files',
                                       svg='Labels outlined from the same Inter files. '
                                           'Selectable explanations and data accompany them.'),
                       inputs_sha256_lf={name: digest(ROOT / name, text=True) for name in INPUTS},
-                      outputs_sha256=dict(sorted(
-                          {**{'docs/' + p.name: digest(p) for p in output.iterdir()},
-                           **retained['files']}.items())))
+                      outputs_sha256={'docs/' + p.name: digest(p) for p in sorted(output.iterdir())})
         for path in output.iterdir():
             (ROOT / 'docs' / path.name).write_bytes(path.read_bytes())
         (ROOT / MANIFEST).write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
     check_outputs()
-    print('Rendered the Obscur editions from retained data with three verified Inter faces')
+    print('Rendered both editions from retained data with three verified Inter faces')
 
 
 if __name__ == '__main__':

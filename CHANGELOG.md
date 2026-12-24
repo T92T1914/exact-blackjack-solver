@@ -38,6 +38,9 @@ reports is `bj.__version__`.
   on Linux and runs its smoke plan.
 
 ### Changed
+* The composition figure no longer prints the source revision inside its images.
+  The figure record keeps it. The Clair editions are redrawn with the same
+  layout, notes and three Inter faces as the Obscur editions.
 * The joint split page of the project site states its comparison in the third
   person.
 * Both pages of the project site declare an icon, `site/icon.svg`, so a browser

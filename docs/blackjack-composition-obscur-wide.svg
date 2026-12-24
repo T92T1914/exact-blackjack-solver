@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="648pt" height="434.88pt" viewBox="0 0 648 434.88" xmlns="http://www.w3.org/2000/svg" version="1.1">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="648pt" height="403.56pt" viewBox="0 0 648 403.56" xmlns="http://www.w3.org/2000/svg" version="1.1">
  <metadata>
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
@@ -21,8 +21,8 @@
  </defs>
  <g id="figure_1">
   <g id="patch_1">
-   <path d="M 0 434.88
-L 648 434.88
+   <path d="M 0 403.56
+L 648 403.56
 L 648 0
 L 0 0
 z
@@ -40,7 +40,7 @@ Q 25.92 286.784414 25.92 280.304414
 L 25.92 144.410918
 Q 25.92 137.930918 32.4 137.930918
 z
-" clip-path="url(#p8f43004fc8)" style="fill: #151515; stroke: #999999; stroke-width: 0.72; stroke-linejoin: miter"/>
+" clip-path="url(#p8d3f0d5cc4)" style="fill: #151515; stroke: #999999; stroke-width: 0.72; stroke-linejoin: miter"/>
    </g>
    <g id="patch_3">
     <path d="M 344.52 137.930918
@@ -53,7 +53,7 @@ Q 338.04 286.784414 338.04 280.304414
 L 338.04 144.410918
 Q 338.04 137.930918 344.52 137.930918
 z
-" clip-path="url(#p8f43004fc8)" style="fill: #151515; stroke: #999999; stroke-width: 0.72; stroke-linejoin: miter"/>
+" clip-path="url(#p8d3f0d5cc4)" style="fill: #151515; stroke: #999999; stroke-width: 0.72; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
     <!-- EXACT BLACKJACK SOLVER -->
@@ -2993,133 +2993,11 @@ z
      <use xlink:href="#Inter-Regular-5de" transform="translate(413.671875 0)"/>
     </g>
    </g>
-   <g id="text_8">
-    <!-- Recorded source: 23a42e6. -->
-    <g style="fill: #cccccc" transform="translate(25.92 410.809951) scale(0.15 -0.15)">
-     <defs>
-      <path id="Inter-SemiBold-24a" d="M 1947 -72
-Q 1438 -72 1063 154
-Q 688 381 483 786
-Q 278 1191 278 1728
-Q 278 2272 483 2680
-Q 688 3088 1063 3313
-Q 1438 3538 1947 3538
-Q 2531 3538 2936 3245
-Q 3341 2953 3453 2441
-L 2694 2281
-Q 2628 2553 2437 2715
-Q 2247 2878 1953 2878
-Q 1528 2878 1317 2550
-Q 1106 2222 1106 1731
-Q 1106 1409 1200 1150
-Q 1294 891 1481 739
-Q 1669 588 1953 588
-Q 2253 588 2445 758
-Q 2638 928 2703 1209
-L 3463 1050
-Q 3350 528 2944 228
-Q 2538 -72 1947 -72
-z
-" transform="scale(0.015625)"/>
-      <path id="Inter-SemiBold-316" d="M 1947 -72
-Q 1438 -72 1063 154
-Q 688 381 483 786
-Q 278 1191 278 1728
-Q 278 2272 483 2680
-Q 688 3088 1063 3313
-Q 1438 3538 1947 3538
-Q 2456 3538 2831 3313
-Q 3206 3088 3412 2680
-Q 3619 2272 3619 1728
-Q 3619 1191 3412 786
-Q 3206 381 2831 154
-Q 2456 -72 1947 -72
-z
-M 1947 588
-Q 2231 588 2418 741
-Q 2606 894 2700 1153
-Q 2794 1413 2794 1731
-Q 2794 2053 2700 2312
-Q 2606 2572 2418 2725
-Q 2231 2878 1947 2878
-Q 1666 2878 1478 2725
-Q 1291 2572 1198 2312
-Q 1106 2053 1106 1731
-Q 1106 1413 1198 1153
-Q 1291 894 1478 741
-Q 1666 588 1947 588
-z
-" transform="scale(0.015625)"/>
-      <path id="Inter-SemiBold-541" d="M 2034 -63
-Q 1544 -63 1164 104
-Q 784 272 565 572
-Q 347 872 334 1263
-L 1175 1263
-Q 1194 975 1437 806
-Q 1681 638 2034 638
-Q 2409 638 2650 831
-Q 2891 1025 2891 1334
-Q 2891 1653 2642 1854
-Q 2394 2056 1950 2056
-L 1538 2056
-L 1538 2700
-L 1950 2700
-Q 2313 2700 2541 2887
-Q 2769 3075 2769 3381
-Q 2769 3678 2570 3858
-Q 2372 4038 2044 4038
-Q 1722 4038 1483 3869
-Q 1244 3700 1234 3403
-L 431 3403
-Q 438 3791 655 4087
-Q 872 4384 1236 4551
-Q 1600 4719 2050 4719
-Q 2516 4719 2859 4544
-Q 3203 4369 3392 4076
-Q 3581 3784 3581 3431
-Q 3581 3038 3350 2772
-Q 3119 2506 2741 2422
-L 2741 2384
-Q 3228 2316 3489 2022
-Q 3750 1728 3750 1291
-Q 3750 900 3528 594
-Q 3306 288 2918 112
-Q 2531 -63 2034 -63
-z
-" transform="scale(0.015625)"/>
-     </defs>
-     <use xlink:href="#Inter-SemiBold-180"/>
-     <use xlink:href="#Inter-SemiBold-266" transform="translate(63.96875 0)"/>
-     <use xlink:href="#Inter-SemiBold-24a" transform="translate(123.09375 0)"/>
-     <use xlink:href="#Inter-SemiBold-316" transform="translate(181.34375 0)"/>
-     <use xlink:href="#Inter-SemiBold-354" transform="translate(242.234375 0)"/>
-     <use xlink:href="#Inter-SemiBold-255" transform="translate(279.734375 0)"/>
-     <use xlink:href="#Inter-SemiBold-266" transform="translate(342.140625 0)"/>
-     <use xlink:href="#Inter-SemiBold-255" transform="translate(401.265625 0)"/>
-     <use xlink:href="#Inter-SemiBold-6f1" transform="translate(463.671875 0)"/>
-     <use xlink:href="#Inter-SemiBold-367" transform="translate(488.875 0)"/>
-     <use xlink:href="#Inter-SemiBold-316" transform="translate(543.8125 0)"/>
-     <use xlink:href="#Inter-SemiBold-393" transform="translate(604.703125 0)"/>
-     <use xlink:href="#Inter-SemiBold-354" transform="translate(665.9375 0)"/>
-     <use xlink:href="#Inter-SemiBold-24a" transform="translate(703.4375 0)"/>
-     <use xlink:href="#Inter-SemiBold-266" transform="translate(761.6875 0)"/>
-     <use xlink:href="#Inter-SemiBold-5e1" transform="translate(820.8125 0)"/>
-     <use xlink:href="#Inter-SemiBold-6f1" transform="translate(852.703125 0)"/>
-     <use xlink:href="#Inter-SemiBold-53f" transform="translate(877.90625 0)"/>
-     <use xlink:href="#Inter-SemiBold-541" transform="translate(940.21875 0)"/>
-     <use xlink:href="#Inter-SemiBold-1fb" transform="translate(1003.84375 0)"/>
-     <use xlink:href="#Inter-SemiBold-542" transform="translate(1061.265625 0)"/>
-     <use xlink:href="#Inter-SemiBold-53f" transform="translate(1127.875 0)"/>
-     <use xlink:href="#Inter-SemiBold-266" transform="translate(1190.1875 0)"/>
-     <use xlink:href="#Inter-SemiBold-545" transform="translate(1249.3125 0)"/>
-     <use xlink:href="#Inter-SemiBold-5de" transform="translate(1310.15625 0)"/>
-    </g>
-   </g>
   </g>
  </g>
  <defs>
-  <clipPath id="p8f43004fc8">
-   <rect x="0" y="0" width="648" height="434.88"/>
+  <clipPath id="p8d3f0d5cc4">
+   <rect x="0" y="0" width="648" height="403.56"/>
   </clipPath>
  </defs>
 </svg>
