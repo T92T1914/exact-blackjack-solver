@@ -187,6 +187,42 @@ def test_plans_from_two_machines_fail_the_check():
     assert any('share one machine' in p for p in lat.check(data, min_warm=1000))
 
 
+def two_plans(**clock) -> dict:
+    """A warm and a cold plan, with `clock` changed in the cold one."""
+    other = plan(name='cold', samples=500)
+    other['clock'].update(clock)
+    return lat.build_results([plan(), other])
+
+
+def test_plans_whose_rates_were_measured_apart_pass_the_check():
+    # Each run of the harness measures the counter's rate again. Three plans
+    # saved on one desktop held rates 2 parts in 10 million apart.
+    data = two_plans(ticks_per_second=RATE * (1 + 2e-7), smallest_advance_ticks=84)
+    assert lat.check(data, min_warm=1000) == []
+
+
+def test_rates_may_lie_one_part_in_ten_thousand_apart_and_no_more():
+    # 4,000,000,000 and one ten thousandth of it, in whole ticks.
+    assert lat.check(two_plans(ticks_per_second=RATE + 400_000), min_warm=1000) == []
+    for rate in (RATE + 400_100, RATE - 400_100):
+        problems = lat.check(two_plans(ticks_per_second=rate), min_warm=1000)
+        assert any('further apart' in p for p in problems)
+
+
+@pytest.mark.parametrize('rate', ['4e9', None, True, [1], 0, float('nan'), float('inf'), 10 ** 400],
+                         ids=lambda rate: str(rate)[:8])
+def test_a_rate_that_is_no_number_is_reported_once_and_not_compared(rate):
+    data = two_plans()
+    data['plans'][1]['clock']['ticks_per_second'] = rate
+    problems = [p for p in lat.check(data, min_warm=1000) if 'ticks_per_second' in p]
+    assert problems == ['plan cold: ticks_per_second is not a positive finite number']
+
+
+def test_plans_from_two_clocks_fail_the_check():
+    data = two_plans(name='another counter')
+    assert any('share one clock' in p for p in lat.check(data, min_warm=1000))
+
+
 def test_a_counter_that_is_not_invariant_fails_the_check():
     raw = plan()
     raw['clock']['invariant'] = False
@@ -246,6 +282,7 @@ def test_the_command_line_writes_a_file_it_then_checks(tmp_path, capsys):
     assert lat.main(['--summarize', str(source), '--output', str(out), '--min-warm', '1000']) == 0
     assert lat.main(['--check', str(out), '--min-warm', '1000']) == 0
     assert 'agrees' in capsys.readouterr().out
+    assert out.read_text(encoding='utf-8') == lat.to_text(lat.build_results([plan()]))
 
     data = json.loads(out.read_text(encoding='utf-8'))
     data['plans'][0]['runs'][0]['summary']['p50']['ticks'] += 42
@@ -253,6 +290,25 @@ def test_the_command_line_writes_a_file_it_then_checks(tmp_path, capsys):
     altered.write_text(json.dumps(data), encoding='utf-8')
     assert lat.main(['--check', str(altered), '--min-warm', '1000']) == 1
     assert 'p50.ticks' in capsys.readouterr().err
+
+
+def test_the_written_text_holds_the_same_data_with_a_line_for_each_histogram():
+    data = lat.build_results([plan(), plan(name='cold', samples=500)])
+    data['plans'][0]['runs'][0]['histogram'] = [[42, 2000]]
+    text = lat.to_text(data)
+    assert json.loads(text) == data
+    lines = [line for line in text.splitlines() if '"histogram"' in line]
+    assert len(lines) == 6
+    assert all(line.endswith((']]', ']],')) for line in lines)
+
+
+@pytest.mark.parametrize('name', ['histogram 0', 'histogram 9', 'a"histogram 0',
+                                  '"histogram": "histogram 0"'])
+def test_a_name_that_looks_like_a_histogram_stays_a_name(name):
+    raw = plan()
+    raw['runs'][0]['request'] = raw['machine']['cpu'] = name
+    data = lat.build_results([raw])
+    assert json.loads(lat.to_text(data)) == data
 
 
 def test_the_command_line_writes_nothing_when_a_plan_fails(tmp_path):

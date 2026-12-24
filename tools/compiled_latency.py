@@ -41,9 +41,11 @@ that reports a recorded run says so.
 `--check` reads the file with no help from the harness. It checks the shape of
 every field, that every histogram adds up to the sample count it names, that
 no value the core returned differed from the Python reference by more than
-`1e-12`, that every plan comes from one build and one machine, that each warm
-and occupancy run holds at least `--min-warm` samples, and that every summary
-equals the one it computes from the histogram now. A changed histogram or a
+`1e-12`, that every plan comes from one build, one machine and one clock with
+measured rates that agree within one part in 10,000, that each warm and
+occupancy run holds at least `--min-warm` samples, and that every summary
+equals the one it computes from the histogram now. It does not compare the
+smallest advance the plans saw. A changed histogram or a
 changed percentile fails the check. A change to a histogram that moves no
 reported number, such as one sample from a bin to its neighbour far below the
 percentiles, still adds up and is not caught, because the summary is all the
@@ -54,6 +56,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -62,6 +65,9 @@ RESULTS_SCHEMA = 1
 HARNESS_SCHEMA = 1
 TOLERANCE = 1e-12
 MIN_WARM = 1_000_000
+# How far apart the measured rates of two plans may lie, as a fraction. A rate
+# off by this much moves a 100 ns reading by 0.01 ns.
+RATE_AGREEMENT = 1e-4
 Z = 1.959963984540054
 CONFIDENCE = 0.95
 PLANS = ('overhead', 'warm', 'cold', 'occupancy')
@@ -156,12 +162,33 @@ def build_results(plans: list[dict]) -> dict:
     }
 
 
+def to_text(results: dict) -> str:
+    """The results as JSON with each histogram on one line, so the file stays short."""
+    held = json.loads(json.dumps(results))
+    lines = []
+    for plan in held['plans']:
+        for run in (plan['overhead'], *plan['runs']):
+            lines.append(json.dumps(run['histogram']))
+            run['histogram'] = f'histogram {len(lines) - 1}'
+    text = json.dumps(held, indent=1) + '\n'
+    # Only the value of a histogram field is replaced. The quotes in the pattern
+    # cannot occur inside a JSON string, where they are escaped.
+    return re.sub(r'"histogram": "histogram (\d+)"',
+                  lambda found: f'"histogram": {lines[int(found[1])]}', text)
+
+
 def same(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-12, abs_tol=0.0)
 
 
 def whole(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def usable_rate(value) -> bool:
+    """A positive number that a float can hold."""
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and 0 < value <= sys.float_info.max)
 
 
 def histogram_problems(where: str, histogram, claimed: int) -> list[str]:
@@ -231,8 +258,7 @@ def plan_problems(index: int, plan, min_warm: int) -> list[str]:
         if not isinstance(clock, dict) or key not in clock:
             return problems + [f'{where}: the clock lacks {key}']
     rate = clock['ticks_per_second']
-    if (not isinstance(rate, (int, float)) or isinstance(rate, bool)
-            or not math.isfinite(rate) or not rate > 0):
+    if not usable_rate(rate):
         return problems + [f'{where}: ticks_per_second is not a positive finite number']
     if clock['invariant'] is not True:
         problems.append(f'{where}: the counter is not invariant')
@@ -323,9 +349,17 @@ def check(data, min_warm: int = MIN_WARM) -> list[str]:
     for key in ('build', 'machine'):
         if len({json.dumps(plan.get(key), sort_keys=True) for plan in firsts}) > 1:
             problems.append(f'the plans do not share one {key}')
-    clocks = {json.dumps(plan.get('clock'), sort_keys=True) for plan in firsts}
-    if len(clocks) > 1:
+    clocks = [plan['clock'] for plan in firsts if isinstance(plan.get('clock'), dict)]
+    if len({json.dumps([clock.get('name'), clock.get('invariant')]) for clock in clocks}) > 1:
         problems.append('the plans do not share one clock')
+    # Every run of the harness measures the rate and the smallest advance again,
+    # so neither has to be equal in plans of one machine. The advance is not
+    # compared, because no reported number depends on it.
+    rates = [clock['ticks_per_second'] for clock in clocks
+             if usable_rate(clock.get('ticks_per_second'))]
+    if rates and max(rates) > min(rates) * (1 + RATE_AGREEMENT):
+        problems.append(f'the plans measured ticks_per_second from {min(rates)} to {max(rates)}, '
+                        f'further apart than {RATE_AGREEMENT} of the lowest')
     return problems
 
 
@@ -383,7 +417,7 @@ def main(argv: list[str] | None = None) -> int:
             print(problem, file=sys.stderr)
         print('nothing was written', file=sys.stderr)
         return 1
-    args.output.write_text(json.dumps(results, indent=1) + '\n', encoding='utf-8')
+    args.output.write_text(to_text(results), encoding='utf-8')
     print(f'saved {args.output}')
     return 0
 

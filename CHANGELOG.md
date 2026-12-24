@@ -31,7 +31,9 @@ reports is `bj.__version__`.
   for p99 and p99.9 from the order statistics of the samples. `--check` computes
   every one of them again from the saved histograms and fails on any that
   differs, on a run with too few samples and on a value that left the Python
-  reference by more than `1e-12`.
+  reference by more than `1e-12`. Plans saved by separate runs of the harness
+  may differ by up to one part in 10,000 in the clock rate each one measured,
+  and each histogram takes one line of the file.
 * A CI job builds `bj_latency` with AddressSanitizer and UndefinedBehaviorSanitizer
   on Linux and runs its smoke plan.
 
