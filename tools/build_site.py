@@ -27,6 +27,7 @@ FILES = {
     "docs/blackjack-composition-obscur-wide.png": "composition-obscur-wide.png",
     "docs/blackjack-composition-obscur-wide.svg": "composition-obscur-wide.svg",
     "site/index.html": "index.html",
+    "site/icon.svg": "icon.svg",
     "site/style.css": "style.css",
     "site/app.js": "app.js",
     "site/record-inspection.mjs": "record-inspection.mjs",
