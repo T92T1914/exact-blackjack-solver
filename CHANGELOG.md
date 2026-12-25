@@ -8,6 +8,9 @@ reports is `bj.__version__`.
 ## [Unreleased]
 
 ### Added
+* A recorded run of the native timing harness, `docs/compiled-latency.json`,
+  and a section of `docs/compiled-core.md` that sets each median beside the
+  prediction made before it.
 * `tools/compiled_benchmark.py --plan dealer-checks` times the three dealer
   requests warm on four routes, so that one comparison has neither side check
   its arguments and two others show what the checks cost. The fourth saved run

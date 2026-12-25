@@ -508,6 +508,132 @@ On the ten up request after the change Python over core was 1.05 with a range of
 the other five requests the Python route took less time than the core route in
 the runs after the change, as on all six in the runs above.
 
+## Single calls in the native harness
+
+`bj_latency` links the core as a C++ library, with no Python and no nanobind,
+and times one call per sample. It checks every value it gets back against
+[saved Python reference values](../compiled_core/latency/reference.txt) within
+`1e-12`, outside the timed region. The [saved run](compiled-latency.json) holds
+every sample as a histogram, and the [predictions](compiled-latency-predictions.md)
+were committed before any timed sample. Each figure here is single thread,
+closed loop service time: the next call starts when the last one has returned.
+It is not response time under load.
+
+The run is revision `69bf3c9` on an AMD Ryzen 7 7800X3D under Windows, build
+10.0.26300, with the Balanced power plan and the process below normal priority.
+The compiler is MSVC 194435228 in the Release configuration, `/O2 /Ob2`, and the
+core adds `/Os /GS- /fp:precise` to those flags. The clock is the processor's
+time stamp counter with `lfence` on each side, measured at 4199.9 MHz. It
+advances 42 ticks, about 10 ns, at a time. On AMD processors the fence holds
+later instructions back only where `LFENCE` is dispatch serializing, which the
+harness does not check. A pair of reads with nothing between
+them had a median of 20 ns, above the 15 ns predicted, and it is not subtracted
+from any sample below.
+
+A plan started once the whole processor stayed at or under 25 percent load for
+five seconds, or after 90 seconds of waiting, and was kept if the mean load
+while it ran was at or under 30 percent. That rule was fixed before the run and
+reads the load and no timing. The [load record](compiled-latency-load.json),
+written by the script that ran the plans, holds the revision, the power plan,
+the priority, the rule and the load each second. The first warm try ran at 64.0 percent and was
+dropped. The kept warm, cold and occupancy plans ran at 24.8, 21.8 and 15.4
+percent.
+
+### Warm calls
+
+A warm call repeats a request whose answer the core already keeps.
+
+| Request | Predicted p50 | Measured p50 | Measured over predicted |
+|---|---|---|---|
+| dealer ace up | 55 ns | 40 ns | 0.73 |
+| dealer six up | 55 ns | 40 ns | 0.73 |
+| dealer ten up | 55 ns | 40 ns | 0.73 |
+| hard 5 against 2 | 60 ns | 50 ns | 0.83 |
+| hard 16 against ten | 60 ns | 50 ns | 0.83 |
+| soft 18 against 9 | 60 ns | 50 ns | 0.83 |
+
+| Request | Samples | p99 | Interval | p99.9 | Interval | Largest |
+|---|---|---|---|---|---|---|
+| dealer ace up | 1,000,000 | 80 ns | 80 ns to 80 ns | 110 ns | 110 ns to 110 ns | 108 us |
+| dealer six up | 1,000,000 | 80 ns | 80 ns to 80 ns | 120 ns | 120 ns to 120 ns | 139 us |
+| dealer ten up | 1,000,000 | 60 ns | 60 ns to 60 ns | 80 ns | 80 ns to 90 ns | 81.8 us |
+| hard 5 against 2 | 1,000,000 | 90 ns | 90 ns to 100 ns | 120 ns | 110 ns to 120 ns | 132 us |
+| hard 16 against ten | 1,000,000 | 90 ns | 90 ns to 90 ns | 150 ns | 150 ns to 150 ns | 148 us |
+| soft 18 against 9 | 1,000,000 | 90 ns | 90 ns to 90 ns | 120 ns | 110 ns to 120 ns | 115 us |
+
+Every median is below its prediction. The prediction guessed the cost of each step of a
+lookup, and no step is timed alone, so the miss is not explained.
+
+### Cold calls
+
+A cold sample clears the core's kept tables first, outside the timed region. The
+processor's caches are not flushed, the branch predictors have just seen the
+same request and the allocator mostly hands back memory the last call freed. A
+cold run stops at 20,000 samples, or once 10 seconds have passed and it holds
+at least 4,000, which is why two hands hold fewer. An interval that says no end has too few
+samples above the percentile to bound it from above.
+
+| Request | Predicted p50 | Measured p50 | Measured over predicted |
+|---|---|---|---|
+| dealer ace up | 25 us | 23.3 us | 0.93 |
+| dealer six up | 13 us | 10.9 us | 0.84 |
+| dealer ten up | 5 us | 2.82 us | 0.56 |
+| hard 5 against 2 | 32 ms | 34.2 ms | 1.07 |
+| hard 16 against ten | 60 us | 56.6 us | 0.94 |
+| soft 18 against 9 | 1.6 ms | 1.67 ms | 1.04 |
+
+| Request | Samples | p99 | Interval | p99.9 | Interval | Largest |
+|---|---|---|---|---|---|---|
+| dealer ace up | 20,000 | 40.6 us | 39.7 us to 41.8 us | 130 us | 116 us to 151 us | 274 us |
+| dealer six up | 20,000 | 19.1 us | 18.7 us to 19.6 us | 40.5 us | 33 us to 83.3 us | 215 us |
+| dealer ten up | 20,000 | 4.65 us | 4.6 us to 4.7 us | 9.48 us | 7.27 us to 14.5 us | 165 us |
+| hard 5 against 2 | 4,000 | 45 ms | 44.6 ms to 45.7 ms | 48 ms | 47.1 ms to no end | 51 ms |
+| hard 16 against ten | 20,000 | 101 us | 98.9 us to 104 us | 214 us | 197 us to 225 us | 338 us |
+| soft 18 against 9 | 5,626 | 2.63 ms | 2.59 ms to 2.67 ms | 2.89 ms | 2.8 ms to no end | 3.97 ms |
+
+The dealer ten up missed furthest, at 0.56 of its prediction. The estimate came
+from a saved run through Python that held about 4 us of checks, and nothing has
+measured why the ten differs more than the others. It is not explained.
+
+### Occupancy calls
+
+The dealer cache holds 1, 16 or 64 problems and each call looks one of them up
+in a seeded random order.
+
+| Request | Predicted p50 | Measured p50 | Measured over predicted |
+|---|---|---|---|
+| 1 kept problem | 55 ns | 40 ns | 0.73 |
+| 16 kept problems | 65 ns | 60 ns | 0.92 |
+| 64 kept problems | 80 ns | 60 ns | 0.75 |
+
+| Request | Samples | p99 | Interval | p99.9 | Interval | Largest |
+|---|---|---|---|---|---|---|
+| 1 kept problem | 1,000,000 | 80 ns | 80 ns to 80 ns | 100 ns | 100 ns to 100 ns | 79 us |
+| 16 kept problems | 1,000,000 | 90 ns | 90 ns to 90 ns | 130 ns | 120 ns to 130 ns | 130 us |
+| 64 kept problems | 1,000,000 | 100 ns | 100 ns to 100 ns | 150 ns | 150 ns to 150 ns | 79.3 us |
+
+With 64 problems kept the median was 20 ns above the median with one, two steps
+of the clock, and the same as with 16. This answers the cost of the search that
+the pyperf runs never timed, on these keys and this machine.
+
+### What this run does not show
+
+1. It is one run in one session on a desktop that was not isolated. No thread
+   was pinned to a processor, and other work went on beside it.
+2. The requests ran in a fixed order and the plans in the order warm, cold,
+   occupancy. Neither was randomized. Only the occupancy lookups come in a
+   random order.
+3. The intervals treat the samples as independent and identically distributed,
+   which a closed loop only approximates.
+4. The clock advances in steps of about 10 ns, so a difference of one step
+   between two warm figures is at the limit of what it can see.
+5. In every warm and occupancy run the largest sample is over a thousand times
+   the median. The run does not say what interrupted those calls.
+
+`python tools/compiled_latency.py --check docs/compiled-latency.json`
+recomputes every percentile and interval from the saved samples. It does not
+time anything.
+
 ## What the timings do not show
 
 1. Each run is one session on one desktop. pyperf warned during each run that
@@ -526,9 +652,10 @@ the runs after the change, as on all six in the runs above.
 5. The core was built with nanobind's default release options. I tried no other
    optimization settings. The memory figure above counts what the caches hold,
    and I did not measure the memory of the process.
-6. Each timed process repeats one request, so a warm core call finds one object
-   in its cache. A cache is searched in order, and no timing here shows the
-   cost of a search through 64 objects.
+6. Each timed pyperf process repeats one request, so a warm core call finds one
+   object in its cache. A cache is searched in order, and only the
+   [native harness](#single-calls-in-the-native-harness) times a search through
+   64 objects.
 7. The benchmark cannot tell whether an installed binary came from the revision
    it records. I rebuilt the core from `f37fec1` right before the second run,
    from `0aec87f` right before the third and from `eda7ab5` right before the

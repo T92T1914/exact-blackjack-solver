@@ -149,7 +149,13 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
     readme = re.sub(r'\s+', ' ', README)
     # The whole paragraph: what the core covers, then these sentences and no more.
     paragraph = readme.split('An optional [compiled core]', 1)[1].split(' ## ', 1)[0]
-    assert paragraph.rstrip() == covers + sentences
+    # tests/test_compiled_latency_page.py holds these figures to the saved run.
+    harness = (' A [native harness](docs/compiled-core.md#single-calls-in-the-native-harness) '
+               'times one core call at a time with no Python and no nanobind. In its '
+               '[saved run](docs/compiled-latency.json) the median repeated call took 40 ns '
+               'on the dealer and 50 ns on the hands, and the p99 was 90 ns or less on all six, '
+               'clock reads included.')
+    assert paragraph.rstrip() == covers + sentences + harness
     page = re.sub(r'\s+', ' ', PAGE)
     assert ('On the cold requests the core took less time than Python on all six. On the '
             'warm requests it took more on all six.') in page
