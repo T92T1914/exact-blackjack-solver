@@ -433,15 +433,33 @@ when using that ordinary interface.
 
 ```
 bj/
-  core.py       ranks, hands, the immutable shoe, the Rules dataclass
-  dealer.py     exact dealer outcome distribution (peek + hole-card modeled)
-  ev.py         the solver: stand / hit / double / split EV by enumeration
-  strategy.py   total-dependent basic strategy, transcribed, with its fallbacks
-  simulate.py   a Monte-Carlo harness that re-derives the same numbers
-  chart.py      renders a chart as Markdown, and parses one back
-  cli.py        the command line: advise one hand, or print the derived chart
+  core.py                   ranks, hands, the immutable shoe, the Rules dataclass
+  dealer.py                 dealer outcome distribution, with the peek and the hole card
+  ev.py                     the solver: stand, hit, double and split values by enumeration
+  strategy.py               basic strategy by total, transcribed, with its fallbacks
+  simulate.py               a Monte Carlo harness that checks the same numbers
+  chart.py                  renders a chart as Markdown, and parses one back
+  cli.py                    the command line: advise one hand, or print the derived chart
+  caches.py                 inspects or clears the solver's memo tables
+
+  joint_split.py            a separate reference for two hands sharing one shoe
+  joint_resplit.py          shared shoe play of a pair other than aces, with one resplit
+  joint_ace_resplit.py      shared shoe play of split aces, with one optional resplit
+  common_shoe.py            the two hand shared shoe model
+  bounded_resplit.py        the resplit model for a pair other than aces
+  bounded_ace_resplit.py    the ace resplit model
+  late_surrender.py         late surrender after the peek
+  deferred_second_card.py   the dealer's second card dealt after the player finishes
+
+  record.py                 saved decision records
+  replay.py                 recalculates a saved record and compares it
+  calculation.py            computes one request in a worker process it owns
+  supervised_replay.py      replays a saved record in that worker
+  compiled_core.py          calls the optional C++ core
+compiled_core/  the C++ core and its native latency harness
+tools/          builds the site and figures, and runs the studies and timings
 demo.py         runs the command line from a checkout, nothing installed
-tests/          one module per module above, plus the shared session fixtures
+tests/          tests and the reference calculations they compare against
 ```
 
 `ev.py` is the core. `dealer.py` computes, for a given upcard and shoe, the
