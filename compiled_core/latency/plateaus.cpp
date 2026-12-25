@@ -90,8 +90,15 @@ std::vector<Level> find_levels(const std::vector<CurvePoint>& curve) {
     } else if (stretch.latency * kApart <= levels.back().flat.latency) {
       throw std::runtime_error("the latency curve falls from one plateau to the next");
     } else {
-      levels.back().more.push_back(stretch);
+      levels.back().others.push_back(stretch);
     }
+  }
+  Level& last = levels.back();
+  if (!last.others.empty()) {
+    const Stretch fastest = last.flat;
+    last.flat = last.others.back();
+    last.others.pop_back();
+    last.others.insert(last.others.begin(), fastest);
   }
   if (levels.size() == 1) {
     throw std::runtime_error("the latency curve has one plateau, so the chase never left a level");
@@ -100,9 +107,7 @@ std::vector<Level> find_levels(const std::vector<CurvePoint>& curve) {
 }
 
 bool ends_flat(const std::vector<CurvePoint>& curve, const std::vector<Level>& levels) {
-  const Level& last = levels.back();
-  const Stretch& end = last.more.empty() ? last.flat : last.more.back();
-  return end.last + 1 == curve.size();
+  return levels.back().flat.last + 1 == curve.size();
 }
 
 std::vector<CurvePoint> read_curve(const std::string& path) {

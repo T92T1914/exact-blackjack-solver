@@ -114,8 +114,19 @@ def test_a_level_keeps_the_latency_of_its_smallest_buffers(tmp_path, walk):
     assert done.returncode == 0, done.stderr
     third = levels_of(done.stdout)[2]
     assert third[2] == pytest.approx(10.0, rel=0.03)
-    assert 'climbing in level 3' in done.stdout
+    assert 'also in level 3' in done.stdout
     assert len(levels_of(done.stdout)) == 4
+
+
+def test_the_last_level_takes_the_latency_of_its_largest_buffers(tmp_path):
+    # Two flat stretches less than a factor of two apart, as a shared machine gave.
+    done = find(tmp_path, planted([(32 * KIB, 1.4), (1 * MIB, 4.5), (6 * MIB, 36.7),
+                                   (48 * MIB, 80.1), (None, 158.0)]))
+    assert done.returncode == 0, done.stderr
+    found = levels_of(done.stdout)
+    assert [ns for _, _, ns in found] == pytest.approx([1.4, 4.5, 36.7, 158.0], rel=0.03)
+    assert found[-1][1] == LARGEST
+    assert 'also in level 4' in done.stdout
 
 
 def test_a_curve_still_climbing_at_its_largest_buffer_fails(tmp_path):
@@ -214,8 +225,8 @@ def test_the_quick_cachelat_plan_saves_a_curve_and_its_levels(tmp_path):
         inside = [point['ns_per_load'] for point in curve
                   if level['from_bytes'] <= point['bytes'] <= level['to_bytes']]
         assert level['ns_per_load'] == pytest.approx(median(inside))
-        assert all(level['ns_per_load'] / 2 < slower['ns_per_load'] < level['ns_per_load'] * 2
-                   for slower in level['climbing'])
+        assert all(level['ns_per_load'] / 2 < other['ns_per_load'] < level['ns_per_load'] * 2
+                   for other in level['others'])
         assert sum(n for _, n in level['histogram']) == level['samples'] == 20000
 
     # The saved curve gives the same levels again.
