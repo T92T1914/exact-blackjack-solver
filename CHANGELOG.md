@@ -7,6 +7,8 @@ reports is `bj.__version__`.
 
 ## [Unreleased]
 
+## [0.3.0], 2026-12-24
+
 ### Added
 * A recorded run of the native timing harness, `docs/compiled-latency.json`,
   and a section of `docs/compiled-core.md` that sets each median beside the
@@ -75,6 +77,13 @@ reports is `bj.__version__`.
   five, one on what the values measure and one on the rules they assume. The renderer, the figure
   record and the two records that name the renderer by hash moved with it.
   Every saved value is as before (#101).
+* The project site shows the project name and one sentence first, and its text
+  is in plain words (#97).
+* The README reads in neutral third person (#102), and it names the saved run
+  behind each compiled core ratio (#103).
+* The README install command installs the tag of this release.
+* `docs/compiled-core.md` cites Nairn 2019 as earlier use of addressing sets of
+  removed cards by their place in an enumeration (#96).
 
 ## [0.2.0], 2026-12-07
 
