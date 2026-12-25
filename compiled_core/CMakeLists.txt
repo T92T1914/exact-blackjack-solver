@@ -23,6 +23,7 @@ endif()
 project(${SKBUILD_PROJECT_NAME} LANGUAGES CXX)
 
 option(BJ_BUILD_LATENCY "Build the native timing harness bj_latency" OFF)
+option(BJ_CORE_SIZE_FLAGS "Compile bj_core to favor small code" ON)
 
 # A build outside scikit-build-core with no type named is optimized, so the
 # harness does not time an unoptimized core by accident. Generators with
@@ -39,19 +40,24 @@ target_compile_features(bj_core PUBLIC cxx_std_17)
 # nanobind_add_module target, which in nanobind 3.1.0, the version the saved
 # runs record, hides symbols, optimizes for size in every configuration but
 # Debug and turns the stack protector off in Release and MinSizeRel. The library keeps those flags, so the module runs the same code
-# as before and the harness times that code.
+# as before and the harness times that code. BJ_CORE_SIZE_FLAGS=OFF leaves out
+# the size flag alone, so the harness can time what that flag costs.
 set_target_properties(bj_core PROPERTIES
   POSITION_INDEPENDENT_CODE ON
   CXX_VISIBILITY_PRESET hidden)
 set(BJ_SIZE_CONFIGS "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>,$<CONFIG:RelWithDebInfo>>")
 set(BJ_UNPROTECTED_CONFIGS "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>")
 if(MSVC)
-  target_compile_options(bj_core PRIVATE
-    "$<${BJ_SIZE_CONFIGS}:/Os>" "$<${BJ_UNPROTECTED_CONFIGS}:/GS->")
+  set(BJ_SIZE_OPTION "$<${BJ_SIZE_CONFIGS}:/Os>")
+  set(BJ_UNPROTECTED_OPTION "$<${BJ_UNPROTECTED_CONFIGS}:/GS->")
 else()
-  target_compile_options(bj_core PRIVATE
-    "$<${BJ_SIZE_CONFIGS}:-Os>" "$<${BJ_UNPROTECTED_CONFIGS}:-fno-stack-protector>")
+  set(BJ_SIZE_OPTION "$<${BJ_SIZE_CONFIGS}:-Os>")
+  set(BJ_UNPROTECTED_OPTION "$<${BJ_UNPROTECTED_CONFIGS}:-fno-stack-protector>")
 endif()
+if(NOT BJ_CORE_SIZE_FLAGS)
+  set(BJ_SIZE_OPTION "")
+endif()
+target_compile_options(bj_core PRIVATE ${BJ_SIZE_OPTION} ${BJ_UNPROTECTED_OPTION})
 
 # The agreement tests expect the same rounding as Python's floats, one
 # multiply and one add per step. Keep compilers from fusing them, in the core
