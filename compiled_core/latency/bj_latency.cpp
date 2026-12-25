@@ -35,6 +35,14 @@
 // record. A curve still climbing at its end is then only reported.
 //   plateaus   no timing. The levels of the curve in a --curve file, found and
 //              refused the way cachelat does.
+//   level      the lookup of the occupancy plan with what it reads left in each
+//              level of the memory hierarchy. It finds the levels as cachelat
+//              does. Before each sample it makes the same lookup untimed, then
+//              reads a buffer as long as the chase that found the level, which
+//              pushes the lookup's tables down to that level. A line of its own
+//              shows where the buffer really leaves things, and a full run fails
+//              where that is not the level. With --quick it times no lookup and
+//              only checks the values.
 //
 // Each sample of the core's plans is one call: read the clock, call, pass the
 // result's address to a sink the compiler cannot see through, read the clock
@@ -58,6 +66,7 @@
 #include <cstring>
 #include <exception>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -102,7 +111,7 @@ const char* const kUsage =
     "usage: bj_latency --plan smoke|overhead|warm|cold|occupancy [--reference PATH]\n"
     "                  [--output PATH] [--raw DIR] [--samples N] [--cold-samples N]\n"
     "                  [--cold-min-samples N] [--cold-seconds S] [--seed N]\n"
-    "       bj_latency --plan cachelat|mutex|scan [--quick] [--reference PATH]\n"
+    "       bj_latency --plan cachelat|mutex|scan|level [--quick] [--reference PATH]\n"
     "                  [--output PATH] [--seed N]\n"
     "       bj_latency --plan plateaus --curve PATH\n";
 
@@ -141,7 +150,7 @@ double positive(const std::string& flag, const std::string& value) {
 }
 
 bool is_machine_plan(const std::string& plan) {
-  return plan == "cachelat" || plan == "mutex" || plan == "scan";
+  return plan == "cachelat" || plan == "mutex" || plan == "scan" || plan == "level";
 }
 
 Options parse(int argc, char** argv) {
@@ -183,14 +192,14 @@ Options parse(int argc, char** argv) {
     }
   }
   const std::vector<std::string> plans = {"smoke",    "overhead", "warm", "cold",    "occupancy",
-                                          "cachelat", "mutex",    "scan", "plateaus"};
+                                          "cachelat", "mutex",    "scan", "level",   "plateaus"};
   if (std::find(plans.begin(), plans.end(), options.plan) == plans.end()) {
     throw Usage(
         "--plan must be one of smoke, overhead, warm, cold, occupancy, cachelat, mutex, scan, "
-        "plateaus");
+        "level, plateaus");
   }
   if (options.quick && !is_machine_plan(options.plan)) {
-    throw Usage("--quick applies to cachelat, mutex and scan");
+    throw Usage("--quick applies to cachelat, mutex, scan and level");
   }
   if (is_machine_plan(options.plan)) {
     // Their counts are fixed, so a flag that would change one is refused.
@@ -238,6 +247,9 @@ struct Run {
   std::string kind;
   std::string state;
   std::size_t kept = 0;
+  // The level plan only: which level, and how many bytes were read to force it.
+  std::size_t level = 0;
+  std::uint64_t walk_bytes = 0;
   std::vector<std::uint64_t> ticks;
   std::size_t values_checked = 0;
   double largest_difference = 0.0;
@@ -365,23 +377,38 @@ std::vector<Run> cold(const std::vector<Request>& all, const Options& options) {
   return runs;
 }
 
+constexpr std::array<std::size_t, 3> kKeptCounts{1, 16, 64};
+
+// Clears the dealer cache and fills it with the first `kept` keys, untimed and
+// checked.
+void fill_dealer_cache(Run& run, const std::vector<const Request*>& keys, std::size_t kept) {
+  if (keys.size() < kept || kept > bjcore::kKeptEntries) {
+    throw std::runtime_error("the reference file holds too few occupancy keys");
+  }
+  bjcore::clear_kept();
+  for (std::size_t k = 0; k < kept; ++k) {
+    check(run, *keys[k], kept_dealer(*keys[k]));
+  }
+}
+
+// Throws unless every lookup since fill_dealer_cache was answered from the cache.
+void expect_kept(std::size_t kept) {
+  const bjcore::KeptStats stats = bjcore::kept_dealer_stats();
+  if (stats.entries != kept || stats.misses != kept) {
+    throw Failure("the dealer cache dropped a key during a run");
+  }
+}
+
 std::vector<Run> occupancy(const std::vector<Request>& all, const Options& options) {
   const std::vector<const Request*> keys = group_of(all, "occupancy");
   std::vector<Run> runs;
-  for (const std::size_t kept : {std::size_t{1}, std::size_t{16}, std::size_t{64}}) {
-    if (keys.size() < kept || kept > bjcore::kKeptEntries) {
-      throw std::runtime_error("the reference file holds too few occupancy keys");
-    }
+  for (const std::size_t kept : kKeptCounts) {
     Run run;
     run.request = "occupancy";
     run.kind = "dealer";
     run.state = "occupancy";
     run.kept = kept;
-    // Fill the cache with the first `kept` keys, untimed and checked.
-    bjcore::clear_kept();
-    for (std::size_t k = 0; k < kept; ++k) {
-      check(run, *keys[k], kept_dealer(*keys[k]));
-    }
+    fill_dealer_cache(run, keys, kept);
     // The order of lookups, drawn before any sample.
     SplitMix draw{options.seed + kept};
     std::vector<std::uint32_t> order(options.samples);
@@ -390,17 +417,59 @@ std::vector<Run> occupancy(const std::vector<Request>& all, const Options& optio
     }
     auto prepare = [&](std::size_t i) -> const Request& { return *keys[order[i]]; };
     sample(run, options.samples, prepare, kept_dealer);
-    const bjcore::KeptStats stats = bjcore::kept_dealer_stats();
-    if (stats.entries != kept || stats.misses != kept) {
-      throw Failure("the dealer cache dropped a key during the occupancy run");
-    }
+    expect_kept(kept);
     runs.push_back(std::move(run));
   }
   return runs;
 }
 
+// Reads the caller's own key, which a caller has at hand.
+void touch(const Request& r) {
+  std::int64_t sum = r.up + (r.s17 ? 1 : 0);
+  for (const std::int64_t count : r.shoe) {
+    sum += count;
+  }
+  escape(&sum);
+}
+
+// Lookups of random kept keys, each made just after `eviction` pushed what the same
+// lookup reads down to its level. The untimed lookup before the walk reads exactly
+// the lines the timed one will. A quick run makes the same calls and checks the same
+// values with no clock around them.
+Run placed_lookups(const std::vector<const Request*>& keys, std::size_t kept, std::size_t level,
+                   const EvictionBuffer& eviction, const Effort& effort, bool timed,
+                   std::uint64_t seed) {
+  Run run;
+  run.request = "level";
+  run.kind = "dealer";
+  run.state = "level";
+  run.kept = kept;
+  run.level = level;
+  run.walk_bytes = eviction.bytes();
+  fill_dealer_cache(run, keys, kept);
+  SplitMix draw{seed + 64 * level + kept};
+  auto prepare = [&](std::size_t) -> const Request& {
+    const Request& r = *keys[draw.next() % kept];
+    check(run, r, kept_dealer(r));
+    eviction.walk();
+    touch(r);
+    return r;
+  };
+  if (timed) {
+    sample(run, effort.placed, prepare, kept_dealer, effort.placed_seconds, effort.placed_least);
+  } else {
+    for (std::size_t i = 0; i < effort.placed_least; ++i) {
+      const Request& r = prepare(i);
+      check(run, r, kept_dealer(r));
+    }
+  }
+  expect_kept(kept);
+  return run;
+}
+
 // Every request cold, warm and through an object nothing keeps, then every
-// occupancy key kept at once and asked in a seeded order.
+// occupancy key kept at once and asked in a seeded order, then lookups after walks
+// of a few sizes, as the level plan makes them.
 std::size_t smoke(const std::vector<Request>& all, const Options& options, double& largest) {
   Run run;
   run.request = "smoke";
@@ -430,6 +499,14 @@ std::size_t smoke(const std::vector<Request>& all, const Options& options, doubl
   for (std::size_t i = 0; i < 4 * keys.size(); ++i) {
     const Request& r = *keys[i < keys.size() ? i : draw.next() % keys.size()];
     check(run, r, kept_dealer(r));
+  }
+  for (const std::uint64_t bytes : {kSmallestChase, std::uint64_t{1} << 20}) {
+    const EvictionBuffer eviction(bytes);
+    for (const std::size_t kept : kKeptCounts) {
+      const Run placed = placed_lookups(keys, kept, 1, eviction, kQuick, false, options.seed);
+      run.values_checked += placed.values_checked;
+      run.largest_difference = std::max(run.largest_difference, placed.largest_difference);
+    }
   }
   largest = run.largest_difference;
   return run.values_checked;
@@ -543,7 +620,11 @@ void write_runs(std::ostream& out, const std::vector<Run>& runs) {
     const Run& run = runs[i];
     out << (i ? ",\n" : "\n") << "  {\"request\": " << quoted(run.request)
         << ", \"kind\": " << quoted(run.kind) << ", \"state\": " << quoted(run.state)
-        << ", \"kept\": " << run.kept << ", \"samples\": " << run.ticks.size()
+        << ", \"kept\": " << run.kept;
+    if (run.level) {
+      out << ", \"level\": " << run.level << ", \"walk_bytes\": " << run.walk_bytes;
+    }
+    out << ", \"samples\": " << run.ticks.size()
         << ", \"values_checked\": " << run.values_checked
         << ", \"largest_difference\": " << run.largest_difference << ", \"histogram\": ";
     write_histogram(out, run.ticks);
@@ -566,8 +647,9 @@ void write_raw(const Options& options, const Run& run) {
 
 void summarize(const Run& run, double rate) {
   const double ns = 1e9 / rate;
-  std::cout << std::fixed << std::setprecision(1) << run.state << " " << run.request;
-  if (run.state == "occupancy") {
+  std::cout << std::fixed << std::setprecision(1) << run.state << " "
+            << (run.level ? std::to_string(run.level) : run.request);
+  if (run.state == "occupancy" || run.level) {
     std::cout << " kept " << run.kept;
   }
   std::cout << ": n " << run.ticks.size() << ", p50 " << percentile(run.ticks, 0.5) * ns
@@ -613,6 +695,130 @@ void print_singles(const std::string& what, const std::vector<std::uint64_t>& ti
             << percentile(ticks, 0.99) * ns << " ns, clock reads included\n";
 }
 
+// The memory hierarchy as the chase found it.
+struct Hierarchy {
+  std::uint64_t loads = 0;  // timed at each size in each pass
+  std::vector<ChaseSize> sizes;
+  std::vector<CurvePoint> curve;
+  std::vector<ChaseLevel> levels;
+};
+
+// Chases, finds the levels and prints both.
+Hierarchy find_hierarchy(const Options& options, const Effort& effort, double rate) {
+  Hierarchy found;
+  found.loads = effort.loads;
+  found.sizes = chase_curve(effort, options.seed);
+  found.curve = curve_of(found.sizes, effort.loads, rate);
+  // Printed before the levels are looked for, so a curve that fails can be read.
+  for (const CurvePoint& point : found.curve) {
+    std::cout << std::fixed << std::setprecision(2) << point.bytes << " bytes: " << point.latency
+              << " ns a load\n";
+  }
+  const std::vector<Level> levels = find_levels(found.curve);
+  if (!ends_flat(found.curve, levels)) {
+    if (!options.quick) {
+      throw Failure(kStillClimbing);
+    }
+    std::cout << kStillClimbing << "\n";
+  }
+  found.levels = chase_levels(found.curve, levels, effort, options.seed);
+  print_levels(found.curve, levels);
+  for (const ChaseLevel& level : found.levels) {
+    print_singles("loads from " + std::to_string(level.single_bytes) + " bytes", level.singles,
+                  rate);
+  }
+  return found;
+}
+
+void write_hierarchy(std::ostream& out, const Hierarchy& found) {
+  out << ",\n \"line_bytes\": 64,\n \"pages\": " << quoted(page_policy())
+      << ",\n \"loads\": " << found.loads << ",\n \"curve\": [";
+  for (std::size_t i = 0; i < found.sizes.size(); ++i) {
+    out << (i ? ",\n" : "\n") << "  {\"bytes\": " << found.sizes[i].bytes << ", \"ticks\": ";
+    write_ticks(out, found.sizes[i].ticks);
+    out << ", \"ns_per_load\": " << found.curve[i].latency << "}";
+  }
+  out << "\n ],\n \"levels\": [";
+  const auto stretch = [&](const Stretch& s) {
+    out << "\"from_bytes\": " << found.curve[s.first].bytes
+        << ", \"to_bytes\": " << found.curve[s.last].bytes << ", \"ns_per_load\": " << s.latency;
+  };
+  for (std::size_t i = 0; i < found.levels.size(); ++i) {
+    const ChaseLevel& level = found.levels[i];
+    out << (i ? ",\n" : "\n") << "  {";
+    stretch(level.level.flat);
+    out << ", \"climbing\": [";
+    for (std::size_t k = 0; k < level.level.more.size(); ++k) {
+      out << (k ? ", {" : "{");
+      stretch(level.level.more[k]);
+      out << "}";
+    }
+    out << "], \"single_bytes\": " << level.single_bytes
+        << ", \"samples\": " << level.singles.size() << ", \"histogram\": ";
+    write_histogram(out, level.singles);
+    out << "}";
+  }
+  out << "\n ]";
+}
+
+// The lookups of the level plan, after the probe has shown that each walk leaves a
+// line where the chase says it does.
+void level_plan(const Options& options, const std::vector<Request>& requests,
+                const Effort& effort, double rate, std::uint64_t step,
+                const std::function<void(std::ostream&)>& header) {
+  const std::vector<const Request*> keys = group_of(requests, "occupancy");
+  const Hierarchy found = find_hierarchy(options, effort, rate);
+  std::vector<std::vector<std::uint64_t>> probes;
+  std::vector<Run> runs;
+  for (std::size_t i = 0; i < found.levels.size(); ++i) {
+    // A walk through the smallest buffer leaves the tables in the first level, and
+    // is there so every level is reached the same way.
+    const std::uint64_t bytes = i ? found.levels[i].single_bytes : kSmallestChase;
+    const EvictionBuffer eviction(bytes);
+    probes.push_back(time_probe(eviction, effort));
+    print_singles("level " + std::to_string(i + 1) + " after a walk of " + std::to_string(bytes) +
+                      " bytes, the probe",
+                  probes.back(), rate);
+    const double chased = static_cast<double>(percentile(found.levels[i].singles, 0.5));
+    const double probed = static_cast<double>(percentile(probes.back(), 0.5));
+    if (std::fabs(probed - chased) > std::max(0.25 * chased, 2.0 * static_cast<double>(step))) {
+      const std::string where = "the walk for level " + std::to_string(i + 1) +
+                                " leaves a line somewhere else than the chase found it";
+      if (!options.quick) {
+        throw Failure(where);
+      }
+      std::cout << where << "\n";
+    }
+    for (const std::size_t kept : kKeptCounts) {
+      runs.push_back(
+          placed_lookups(keys, kept, i + 1, eviction, effort, !options.quick, options.seed));
+      const Run& run = runs.back();
+      if (options.quick) {
+        std::cout << "level " << run.level << " kept " << run.kept << ": " << run.values_checked
+                  << " values agree, no lookup timed\n";
+      } else {
+        summarize(run, rate);
+      }
+    }
+  }
+  if (!options.output.empty()) {
+    write_file(options, [&](std::ostream& out) {
+      header(out);
+      write_hierarchy(out, found);
+      out << ",\n \"probes\": [";
+      for (std::size_t i = 0; i < probes.size(); ++i) {
+        out << (i ? ",\n" : "\n") << "  {\"level\": " << i + 1
+            << ", \"walk_bytes\": " << runs[i * kKeptCounts.size()].walk_bytes
+            << ", \"samples\": " << probes[i].size() << ", \"histogram\": ";
+        write_histogram(out, probes[i]);
+        out << "}";
+      }
+      out << "\n ]";
+      write_runs(out, runs);
+    });
+  }
+}
+
 // Runs one machine plan, prints what it found and saves it where --output says.
 void machine_plan(const Options& options, const std::vector<Request>& requests, double rate,
                   std::uint64_t step, const Run& clock_run) {
@@ -623,59 +829,17 @@ void machine_plan(const Options& options, const std::vector<Request>& requests, 
         << ",\n \"fence\": " << quoted(fence_name());
   };
 
+  if (options.plan == "level") {
+    level_plan(options, requests, effort, rate, step, header);
+    return;
+  }
   if (options.plan == "cachelat") {
-    const std::vector<ChaseSize> sizes = chase_curve(effort, options.seed);
-    const std::vector<CurvePoint> curve = curve_of(sizes, effort.loads, rate);
-    // Printed before the levels are looked for, so a curve that fails can be read.
-    for (const CurvePoint& point : curve) {
-      std::cout << std::fixed << std::setprecision(2) << point.bytes << " bytes: " << point.latency
-                << " ns a load\n";
-    }
-    const std::vector<Level> levels = find_levels(curve);
-    if (!ends_flat(curve, levels)) {
-      if (!options.quick) {
-        throw Failure(kStillClimbing);
-      }
-      std::cout << kStillClimbing << "\n";
-    }
-    const std::vector<ChaseLevel> found = chase_levels(curve, levels, effort, options.seed);
-    print_levels(curve, levels);
-    for (const ChaseLevel& level : found) {
-      print_singles("loads from " + std::to_string(level.single_bytes) + " bytes", level.singles,
-                    rate);
-    }
+    const Hierarchy found = find_hierarchy(options, effort, rate);
     if (!options.output.empty()) {
       write_file(options, [&](std::ostream& out) {
         header(out);
-        out << ",\n \"line_bytes\": 64,\n \"pages\": " << quoted(page_policy())
-            << ",\n \"loads\": " << effort.loads << ",\n \"curve\": [";
-        for (std::size_t i = 0; i < sizes.size(); ++i) {
-          out << (i ? ",\n" : "\n") << "  {\"bytes\": " << sizes[i].bytes << ", \"ticks\": ";
-          write_ticks(out, sizes[i].ticks);
-          out << ", \"ns_per_load\": " << curve[i].latency << "}";
-        }
-        out << "\n ],\n \"levels\": [";
-        for (std::size_t i = 0; i < found.size(); ++i) {
-          const ChaseLevel& level = found[i];
-          const auto stretch = [&](const Stretch& s) {
-            out << "\"from_bytes\": " << curve[s.first].bytes
-                << ", \"to_bytes\": " << curve[s.last].bytes
-                << ", \"ns_per_load\": " << s.latency;
-          };
-          out << (i ? ",\n" : "\n") << "  {";
-          stretch(level.level.flat);
-          out << ", \"climbing\": [";
-          for (std::size_t k = 0; k < level.level.more.size(); ++k) {
-            out << (k ? ", {" : "{");
-            stretch(level.level.more[k]);
-            out << "}";
-          }
-          out << "], \"single_bytes\": " << level.single_bytes
-              << ", \"samples\": " << level.singles.size() << ", \"histogram\": ";
-          write_histogram(out, level.singles);
-          out << "}";
-        }
-        out << "\n ]\n}\n";
+        write_hierarchy(out, found);
+        out << "\n}\n";
       });
     }
     return;

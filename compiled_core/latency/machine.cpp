@@ -1,6 +1,7 @@
 #include "machine.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <mutex>
 #include <new>
@@ -33,8 +34,10 @@ std::uint64_t median(std::vector<std::uint64_t> values) {
   return values[values.size() / 2];
 }
 
+}  // namespace
+
 // False once the system has refused to keep a buffer off large pages.
-bool g_large_pages_declined = true;
+static bool g_large_pages_declined = true;
 
 // Memory for one chase, page aligned.
 class Buffer {
@@ -60,6 +63,8 @@ class Buffer {
   std::size_t bytes_;
   void* memory_;
 };
+
+namespace {
 
 // Links the first `count` lines of the buffer into one cycle in a random order and
 // returns its first line. The links are written in the order the chase follows
@@ -214,6 +219,64 @@ const char* page_policy() {
 #else
   return "the system's default, no large pages asked for";
 #endif
+}
+
+// --- a forced level -----------------------------------------------------------------
+
+EvictionBuffer::EvictionBuffer(std::uint64_t bytes)
+    : bytes_(bytes), buffer_(std::make_unique<Buffer>(bytes)) {
+  // Written once, or the system could back every page with one page of zeros and
+  // the walk would read that page alone.
+  for (std::size_t i = 0; i < bytes_ / kLineBytes; ++i) {
+    ::new (static_cast<void*>(buffer_->line(i))) Line{nullptr};
+  }
+  escape(buffer_->line(0));
+}
+
+EvictionBuffer::~EvictionBuffer() = default;
+EvictionBuffer::EvictionBuffer(EvictionBuffer&&) noexcept = default;
+
+void EvictionBuffer::walk() const {
+  const std::size_t count = static_cast<std::size_t>(bytes_ / kLineBytes);
+  const Line* const lines = buffer_->line(0);
+  std::uint64_t linked = 0;
+  for (std::size_t i = 0; i < count; ++i) {
+    linked += lines[i].next != nullptr;
+  }
+  escape(&linked);
+  for (int i = 0; i < 256; ++i) {
+    fence();
+  }
+}
+
+std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effort& effort) {
+  // The second line is on a page the walk never reads.
+  const Buffer own(kPageBytes);
+  Line* const probe = ::new (static_cast<void*>(own.line(1))) Line{nullptr};
+  // From here on the compiler has to load the line instead of remembering it.
+  escape(probe);
+  std::vector<std::uint64_t> ticks;
+  ticks.reserve(effort.placed);
+  const auto started = std::chrono::steady_clock::now();
+  while (ticks.size() < effort.placed) {
+    Line* found = probe->next;
+    escape(&found);
+    eviction.walk();
+    barrier();
+    const std::uint64_t start = now();
+    barrier();
+    found = probe->next;
+    escape(&found);
+    const std::uint64_t stop = now();
+    barrier();
+    ticks.push_back(stop - start);
+    if (ticks.size() >= effort.placed_least &&
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() >
+            effort.placed_seconds) {
+      break;
+    }
+  }
+  return ticks;
 }
 
 // --- steps --------------------------------------------------------------------------

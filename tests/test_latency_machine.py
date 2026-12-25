@@ -3,8 +3,8 @@
 `bj_latency` finds the levels of a memory latency curve in C++. These tests
 plant curves whose levels are known, have the harness read them with
 `--plan plateaus`, and check what it finds and what it refuses. They then run the
-quick `cachelat`, `mutex` and `scan` plans and check the shape of what each one
-saves. Of the times themselves they ask only that `cachelat` finds two levels and
+quick `cachelat`, `mutex`, `scan` and `level` plans and check the shape of what each
+one saves. Of the times themselves they ask only that `cachelat` finds two levels and
 that a longer search takes longer.
 
 They need a Release build of the harness, named by `BJ_LATENCY_HARNESS`, and are
@@ -177,6 +177,7 @@ def test_a_curve_that_cannot_be_read_fails(tmp_path, line):
     ('--plan', 'plateaus'),
     ('--plan', 'smoke', '--curve', 'curve.txt'),
     ('--plan', 'cachelat'),
+    ('--plan', 'level'),
     ('--plan', 'mutex', '--quick', '--samples', '5'),
     ('--plan', 'scan', '--quick', '--raw', '.'),
 ])
@@ -254,6 +255,29 @@ def test_the_quick_scan_plan_gives_the_cost_of_each_further_kept_problem(tmp_pat
     # Eight bytes each for the hash, the last use and the pointer, after a key of
     # ten counts, a rank and a flag.
     assert data['entry_bytes'] == 112
+
+
+def test_the_quick_level_plan_checks_every_cell_and_times_none(tmp_path):
+    data, printed = quick('level', tmp_path)
+    count = len(data['levels'])
+    assert [probe['level'] for probe in data['probes']] == list(range(1, count + 1))
+    # Each walk is as long as the chase that found the level. The first level gets
+    # the smallest one.
+    walks = [SMALLEST] + [level['single_bytes'] for level in data['levels'][1:]]
+    assert [probe['walk_bytes'] for probe in data['probes']] == walks
+    for probe in data['probes']:
+        assert 50 <= probe['samples'] <= 200
+        assert sum(n for _, n in probe['histogram']) == probe['samples']
+
+    cells = [(run['level'], run['kept']) for run in data['runs']]
+    assert cells == [(level, kept) for level in range(1, count + 1) for kept in (1, 16, 64)]
+    for cell in data['runs']:
+        assert cell['walk_bytes'] == walks[cell['level'] - 1]
+        # Seven values each: filling the cache, then 50 lookups made twice.
+        assert cell['values_checked'] == 7 * (cell['kept'] + 2 * 50)
+        assert 0 <= cell['largest_difference'] <= 1e-12
+        assert cell['samples'] == 0 and cell['histogram'] == []
+    assert printed.count('values agree, no lookup timed') == len(cells)
 
 
 def test_a_quick_plan_needs_no_file(tmp_path):

@@ -32,6 +32,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -48,10 +49,15 @@ struct Effort {
   std::size_t batches;
   std::uint64_t steps;  // in one batch
   std::size_t samples;  // timed one at a time
+  // Each cell and each probe of the level plan stops at `placed`, or once
+  // `placed_seconds` have passed and it holds `placed_least`.
+  std::size_t placed;
+  double placed_seconds;
+  std::size_t placed_least;
 };
 
-constexpr Effort kFull{4, 9, 1u << 20, 1001, 1000, 1000000};
-constexpr Effort kQuick{2, 3, 1u << 17, 101, 1000, 20000};
+constexpr Effort kFull{4, 9, 1u << 20, 1001, 1000, 1000000, 100000, 20.0, 4000};
+constexpr Effort kQuick{2, 3, 1u << 17, 101, 1000, 20000, 200, 0.5, 50};
 
 constexpr std::uint64_t kSmallestChase = 4096;
 constexpr std::uint64_t kLargestChase = 512ull << 20;
@@ -88,6 +94,40 @@ std::vector<ChaseLevel> chase_levels(const std::vector<CurvePoint>& curve,
 
 // What was asked of the system for the pages of every buffer so far.
 const char* page_policy();
+
+// --- a forced level -----------------------------------------------------------------
+
+class Buffer;
+
+// Pushes what was just read down to one level of the memory hierarchy, by reading
+// a buffer of its own after it. A chase through a buffer of some size finds each
+// line where it was left after that many bytes of other lines were read. So a walk
+// as long as the chase that found a level leaves whatever was read before it in
+// that level. The walk goes in address order, which is far quicker than a chase,
+// and time_probe checks that it does what the chase says.
+//
+// A level below the first is shared by data and code, so the walk also pushes out
+// code that has not run since.
+class EvictionBuffer {
+ public:
+  explicit EvictionBuffer(std::uint64_t bytes);
+  ~EvictionBuffer();
+  EvictionBuffer(EvictionBuffer&&) noexcept;
+
+  // Reads every line once, then waits about a microsecond on x86-64 so the last
+  // lines the processor fetched ahead have arrived.
+  void walk() const;
+
+  std::uint64_t bytes() const { return bytes_; }
+
+ private:
+  std::uint64_t bytes_;
+  std::unique_ptr<Buffer> buffer_;
+};
+
+// Reads one line, walks, then times one load of that line, over and over. The
+// ticks say which level the walk leaves a line in.
+std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effort& effort);
 
 // --- steps --------------------------------------------------------------------------
 
