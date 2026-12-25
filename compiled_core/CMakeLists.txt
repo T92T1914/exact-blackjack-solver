@@ -48,17 +48,16 @@ set_target_properties(bj_core PROPERTIES
 set(BJ_SIZE_CONFIGS "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>,$<CONFIG:RelWithDebInfo>>")
 set(BJ_UNPROTECTED_CONFIGS "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>")
 if(MSVC)
-  set(BJ_SIZE_FLAG /Os)
-  set(BJ_UNPROTECTED_FLAG /GS-)
+  set(BJ_SIZE_OPTION "$<${BJ_SIZE_CONFIGS}:/Os>")
+  set(BJ_UNPROTECTED_OPTION "$<${BJ_UNPROTECTED_CONFIGS}:/GS->")
 else()
-  set(BJ_SIZE_FLAG -Os)
-  set(BJ_UNPROTECTED_FLAG -fno-stack-protector)
+  set(BJ_SIZE_OPTION "$<${BJ_SIZE_CONFIGS}:-Os>")
+  set(BJ_UNPROTECTED_OPTION "$<${BJ_UNPROTECTED_CONFIGS}:-fno-stack-protector>")
 endif()
-if(BJ_CORE_SIZE_FLAGS)
-  target_compile_options(bj_core PRIVATE "$<${BJ_SIZE_CONFIGS}:${BJ_SIZE_FLAG}>")
+if(NOT BJ_CORE_SIZE_FLAGS)
+  set(BJ_SIZE_OPTION "")
 endif()
-target_compile_options(bj_core PRIVATE
-  "$<${BJ_UNPROTECTED_CONFIGS}:${BJ_UNPROTECTED_FLAG}>")
+target_compile_options(bj_core PRIVATE ${BJ_SIZE_OPTION} ${BJ_UNPROTECTED_OPTION})
 
 # The agreement tests expect the same rounding as Python's floats, one
 # multiply and one add per step. Keep compilers from fusing them, in the core
