@@ -153,7 +153,8 @@ def test_the_direction_the_page_and_the_readme_state_holds_in_every_comparison()
     harness = (' A [native harness](docs/compiled-core.md#single-calls-in-the-native-harness) '
                'times one core call at a time with no Python and no nanobind. In its '
                '[saved run](docs/compiled-latency.json) the median repeated call took 40 ns '
-               'on the dealer and 50 ns on the hands, and the p99 was 90 ns or less on all six.')
+               'on the dealer and 50 ns on the hands, and the p99 was 90 ns or less on all six, '
+               'clock reads included.')
     assert paragraph.rstrip() == covers + sentences + harness
     page = re.sub(r'\s+', ' ', PAGE)
     assert ('On the cold requests the core took less time than Python on all six. On the '

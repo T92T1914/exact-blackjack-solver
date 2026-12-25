@@ -23,7 +23,6 @@ PREDICTIONS = (ROOT / 'docs/compiled-latency-predictions.md').read_text(encoding
 HEADING = '## Single calls in the native harness\n'
 SECTION = PAGE.split(HEADING, 1)[1].split('\n## ', 1)[0]
 TEXT = re.sub(r'\s+', ' ', SECTION)
-#: The predictions name a request in words where the harness names it with underscores.
 SCALE = {'ns': 1.0, 'us': 1e3, 'ms': 1e6}
 
 
@@ -36,6 +35,7 @@ def duration(ns: float) -> str:
 
 
 def name(run: dict) -> str:
+    """The request in the words the predictions use."""
     if run['state'] == 'occupancy':
         return f'{run["kept"]} kept problem' + ('s' if run['kept'] > 1 else '')
     return run['request'].replace('_', ' ')
@@ -104,11 +104,21 @@ def test_the_readme_sentence_says_no_more_than_the_saved_run():
     assert [duration(ns) for ns in medians['hand']] == ['50 ns']
     assert round(max(run['summary']['p99']['ns'] for run in warm)) == 90
     assert ('the median repeated call took 40 ns on the dealer and 50 ns on the hands, '
-            'and the p99 was 90 ns or less on all six.') in readme
+            'and the p99 was 90 ns or less on all six, clock reads included.') in readme
+    assert all(run['summary']['max']['ns'] > 1000 * run['summary']['p50']['ns']
+               for plan in ('warm', 'occupancy') for run in PLANS[plan]['runs'])
 
 
-def test_the_prose_names_the_load_of_each_kept_plan():
-    assert 'ran at 24.8, 21.8 and 15.4 percent' in TEXT
+def test_the_prose_is_the_saved_load_record():
+    record = json.loads((ROOT / 'docs/compiled-latency-load.json').read_text(encoding='utf-8'))
+    assert record['revision'].startswith('69bf3c9') and '`69bf3c9`' in SECTION
+    assert f'the {record["power_plan"]} power plan' in TEXT
+    dropped = [t['mean_load'] for t in record['tries'] if not t['kept']]
+    kept = {t['plan']: t['mean_load'] for t in record['tries'] if t['kept']}
+    assert list(kept) == list(PLANS)
+    assert all(load <= 30 for load in kept.values()) and all(load > 30 for load in dropped)
+    assert f'ran at {dropped[0]} percent' in TEXT
+    assert f'ran at {kept["warm"]}, {kept["cold"]} and {kept["occupancy"]} percent' in TEXT
 
 if __name__ == '__main__':
     for each in PLANS:

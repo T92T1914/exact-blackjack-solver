@@ -521,17 +521,21 @@ It is not response time under load.
 
 The run is revision `69bf3c9` on an AMD Ryzen 7 7800X3D under Windows, build
 10.0.26300, with the Balanced power plan and the process below normal priority.
-The compiler is MSVC 194435228 in the Release configuration, `/O2 /Ob2` for the
-harness and `/Os /GS- /fp:precise` for the core. The clock is the processor's
+The compiler is MSVC 194435228 in the Release configuration, `/O2 /Ob2`, and the
+core adds `/Os /GS- /fp:precise` to those flags. The clock is the processor's
 time stamp counter with `lfence` on each side, measured at 4199.9 MHz. It
-advances 42 ticks, about 10 ns, at a time. A pair of reads with nothing between
+advances 42 ticks, about 10 ns, at a time. On AMD processors the fence holds
+later instructions back only where `LFENCE` is dispatch serializing, which the
+harness does not check. A pair of reads with nothing between
 them had a median of 20 ns, above the 15 ns predicted, and it is not subtracted
 from any sample below.
 
 A plan started once the whole processor stayed at or under 25 percent load for
 five seconds, or after 90 seconds of waiting, and was kept if the mean load
 while it ran was at or under 30 percent. That rule was fixed before the run and
-reads the load and no timing. The first warm try ran at 64.0 percent and was
+reads the load and no timing. The [load record](compiled-latency-load.json),
+written by the script that ran the plans, holds the revision, the power plan,
+the priority, the rule and the load each second. The first warm try ran at 64.0 percent and was
 dropped. The kept warm, cold and occupancy plans ran at 24.8, 21.8 and 15.4
 percent.
 
@@ -563,7 +567,10 @@ lookup, and no step is timed alone, so the miss is not explained.
 ### Cold calls
 
 A cold sample clears the core's kept tables first, outside the timed region. The
-processor's caches are not flushed. An interval that says no end has too few
+processor's caches are not flushed, the branch predictors have just seen the
+same request and the allocator mostly hands back memory the last call freed. A
+cold run stops at 20,000 samples, or once 10 seconds have passed and it holds
+at least 4,000, which is why two hands hold fewer. An interval that says no end has too few
 samples above the percentile to bound it from above.
 
 | Request | Predicted p50 | Measured p50 | Measured over predicted |
@@ -620,8 +627,8 @@ the pyperf runs never timed, on these keys and this machine.
    which a closed loop only approximates.
 4. The clock advances in steps of about 10 ns, so a difference of one step
    between two warm figures is at the limit of what it can see.
-5. The largest sample of a run is often a thousand times its median. The run
-   does not say what interrupted those calls.
+5. In every warm and occupancy run the largest sample is over a thousand times
+   the median. The run does not say what interrupted those calls.
 
 `python tools/compiled_latency.py --check docs/compiled-latency.json`
 recomputes every percentile and interval from the saved samples. It does not

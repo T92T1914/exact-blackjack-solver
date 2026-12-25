@@ -486,7 +486,8 @@ dealer ten up, which that change does not affect, was too close to call.
 A [native harness](docs/compiled-core.md#single-calls-in-the-native-harness)
 times one core call at a time with no Python and no nanobind. In its
 [saved run](docs/compiled-latency.json) the median repeated call took 40 ns on
-the dealer and 50 ns on the hands, and the p99 was 90 ns or less on all six.
+the dealer and 50 ns on the hands, and the p99 was 90 ns or less on all six,
+clock reads included.
 
 ## The chart the solver derives
 
