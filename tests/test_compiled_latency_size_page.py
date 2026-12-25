@@ -85,6 +85,19 @@ def test_the_count_of_separated_medians():
             'with it on four, slower on two, and on six the two builds overlapped.') in TEXT
 
 
+def test_the_hands_named_in_the_section():
+    soft = requests('cold').index('soft_18_against_9')
+    cold = medians('cold', soft)
+    closest = max(cold['no-flag', 1], cold['no-flag', 2]), min(cold['flag', 1], cold['flag', 2])
+    assert [f'{ns / 1e6:.3f}' for ns in closest] == ['1.830', '1.833']
+    assert 'took 1.830 ms and the faster run with it 1.833 ms' in TEXT
+    for plan in ('warm', 'cold'):
+        v = medians(plan, requests(plan).index('soft_18_against_9'))
+        assert max(v['no-flag', 1], v['no-flag', 2]) < min(v['flag', 1], v['flag', 2])
+    hard = medians('cold', requests('cold').index('hard_5_against_2'))
+    assert hard['no-flag', 1] < hard['flag', 1] and hard['no-flag', 2] > hard['flag', 2]
+
+
 def test_the_misses_of_the_prediction():
     warm = cold = 0
     for plan in ('warm', 'cold'):

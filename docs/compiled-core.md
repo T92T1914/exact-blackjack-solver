@@ -639,8 +639,8 @@ time anything.
 The module keeps the flags nanobind gave its sources, one of which asks the
 compiler to favor small code: `/Os` on MSVC and `-Os` elsewhere.
 [nanobind's documentation](https://nanobind.readthedocs.io/en/latest/api_cmake.html)
-suggests size for the bindings and the configured optimization for a project's
-own code. `-DBJ_CORE_SIZE_FLAGS=OFF` builds `bj_core` without that flag and
+suggests size for the bindings and the configured optimization for project
+code that benefits from it. `-DBJ_CORE_SIZE_FLAGS=OFF` builds `bj_core` without that flag and
 changes nothing else, so the harness can time the difference. It is on by
 default.
 
@@ -681,17 +681,21 @@ samples are in four files:
 ### What it settles
 
 Of the twelve medians, both runs without the flag were faster than both runs
-with it on four, slower on two, and on six the two builds overlapped. One build
-also moved between its own two runs, on the cold medians by up to 29 percent
-with the flag and 49 percent without it. Two runs of each build on a desktop
-that was not isolated are too few to put a size on the flag's effect, and the
-directions are mixed, so the module keeps it.
+with it on four, slower on two, and on six the two builds overlapped. One of the
+four is close to a tie. On the cold soft 18 against 9 the slower run without the
+flag took 1.830 ms and the faster run with it 1.833 ms. Each build also moved
+between its own two runs, on the cold medians by up to 29 percent with the flag
+and 49 percent without it. Two runs of each build on a desktop that was not
+isolated are too few to put a size on the flag's effect, and the directions are
+mixed, so the module keeps it.
 
 The [prediction](compiled-latency-predictions.md#the-size-flag) was written
 before these runs and missed in places. Taking the runs in the order they were
-timed, two warm pairs of twelve were two steps apart where at most one was
-expected, and four cold pairs of twelve differed by more than 15 percent. The hand
-that fills the most states, hard 5 against 2, did not gain.
+timed, two warm pairs of twelve were two steps apart, where no pair was
+expected to differ by more than one, and four cold pairs of twelve differed by
+more than 15 percent. The hands did not gain consistently. Soft 18 against 9 was
+faster without the flag in both runs, warm and cold, and hard 5 against 2 was
+faster without it in one cold pair and slower in the other.
 
 This compares one flag under one compiler on one machine. It says nothing about
 GCC or Clang, or about the module reached through nanobind, and the occupancy
