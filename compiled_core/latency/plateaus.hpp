@@ -1,0 +1,51 @@
+// Finds the levels of a memory latency curve.
+//
+// A curve gives the time of one load for buffers of growing size. While the
+// buffer fits in one level of the memory hierarchy the time hardly changes, and
+// it climbs where the buffer outgrows that level. A level shows as a flat
+// stretch, and the harness reports one latency for each.
+//
+// A stretch is flat when its largest latency is at most kFlat times its
+// smallest, it covers at least a factor of kSpan in size and it holds at least
+// three points. The longest flat stretch is taken first, then the next longest
+// that shares no point with it. A stretch within a factor of kApart of a level
+// already taken is part of the climb of that level, which the address
+// translation of large buffers causes, and is not a level of its own. The
+// latency of a level is the median over its points.
+//
+// These limits are choices, not measurements. They fit processors whose levels
+// lie at least a factor of two apart.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace bjlatency {
+
+constexpr double kFlat = 1.25;
+constexpr double kSpan = 2.0;
+constexpr double kApart = 2.0;
+
+struct CurvePoint {
+  std::uint64_t bytes;
+  double latency;
+};
+
+struct Level {
+  std::size_t first;  // index of its first point in the curve
+  std::size_t last;   // index of its last point
+  double latency;
+};
+
+// The levels from the smallest buffer up. Throws std::runtime_error when the
+// curve cannot come from a working chase: no flat stretch at all, only one, so
+// the chase never left its first level, or a level faster than a smaller one.
+std::vector<Level> find_levels(const std::vector<CurvePoint>& curve);
+
+// Reads a curve from a text file of `bytes latency` lines, where # starts a
+// comment line. Throws std::runtime_error naming the line it cannot read.
+std::vector<CurvePoint> read_curve(const std::string& path);
+
+}  // namespace bjlatency
