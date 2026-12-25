@@ -65,3 +65,11 @@ sample.
 
 No tail is predicted. The p99 and p99.9 of a closed loop on a desktop that is
 not isolated depend on interrupts and other work more than on the core.
+
+## The size flag
+
+`BJ_CORE_SIZE_FLAGS=OFF` builds `bj_core` without `/Os` on MSVC and `-Os`
+elsewhere. Written before any timed sample of that build. I expect every warm
+p50 to be within one clock step, about 10 ns, of the build with the flag, and
+every cold p50 to be within 15 percent of it, with the hands that fill the most
+states the likeliest to gain.
