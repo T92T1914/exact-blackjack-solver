@@ -4,7 +4,8 @@
 plant curves whose levels are known, have the harness read them with
 `--plan plateaus`, and check what it finds and what it refuses. They then run the
 quick `cachelat`, `mutex` and `scan` plans and check the shape of what each one
-saves. No test asserts how long anything took on the machine that runs it.
+saves. Of the times themselves they ask only that `cachelat` finds two levels and
+that a longer search takes longer.
 
 They need a Release build of the harness, named by `BJ_LATENCY_HARNESS`, and are
 skipped without one:
@@ -102,6 +103,32 @@ def test_a_level_that_climbs_slowly_is_still_one_level(tmp_path):
     assert len(levels_of(done.stdout)) == len(DESKTOP)
 
 
+@pytest.mark.parametrize('walk', [6.0, 9.0])
+def test_a_level_keeps_the_latency_of_its_smallest_buffers(tmp_path, walk):
+    # A 96 MiB cache at 10 ns whose translations are held up to 12 MiB. Past that
+    # each load also pays part of a page walk, more of them as the buffer grows.
+    curve = []
+    for size, ns in planted([(32 * KIB, 0.9), (1 * MIB, 3.0), (96 * MIB, 10.0), (None, 90.0)]):
+        curve.append((size, ns + walk * max(0.0, 1 - 12 * MIB / size)))
+    done = find(tmp_path, curve)
+    assert done.returncode == 0, done.stderr
+    third = levels_of(done.stdout)[2]
+    assert third[2] == pytest.approx(10.0, rel=0.03)
+    assert 'climbing in level 3' in done.stdout
+    assert len(levels_of(done.stdout)) == 4
+
+
+def test_a_curve_still_climbing_at_its_largest_buffer_fails(tmp_path):
+    # The last octave of a 96 MiB cache that keeps part of a buffer it cannot hold.
+    curve = planted([(32 * KIB, 0.9), (1 * MIB, 3.0), (None, 10.0)])
+    tail = [30.0, 42.0, 54.0, 61.0, 67.4, 73.6, 79.2, 84.0, 88.4]
+    curve[-len(tail):] = [(size, ns) for (size, _), ns in zip(curve[-len(tail):], tail)]
+    done = find(tmp_path, curve)
+    assert done.returncode == 1
+    assert 'still climbing' in done.stderr
+    assert len(levels_of(done.stdout)) == 3
+
+
 def test_a_machine_with_two_levels_has_two(tmp_path):
     done = find(tmp_path, planted([(256 * KIB, 1.5), (None, 60.0)]))
     assert [ns for _, _, ns in levels_of(done.stdout)] == pytest.approx([1.5, 60.0])
@@ -182,11 +209,13 @@ def test_the_quick_cachelat_plan_saves_a_curve_and_its_levels(tmp_path):
 
     # One latency for each level, the median of the points it covers.
     assert len(data['levels']) == len(levels_of(printed)) >= 2
+    assert data['levels'][-1]['single_bytes'] == LARGEST
     for level in data['levels']:
         inside = [point['ns_per_load'] for point in curve
                   if level['from_bytes'] <= point['bytes'] <= level['to_bytes']]
         assert level['ns_per_load'] == pytest.approx(median(inside))
-        assert level['from_bytes'] <= level['single_bytes'] <= level['to_bytes']
+        assert all(level['ns_per_load'] / 2 < slower['ns_per_load'] < level['ns_per_load'] * 2
+                   for slower in level['climbing'])
         assert sum(n for _, n in level['histogram']) == level['samples'] == 20000
 
     # The saved curve gives the same levels again.
@@ -220,6 +249,8 @@ def test_the_quick_scan_plan_gives_the_cost_of_each_further_kept_problem(tmp_pat
              / sum((n - mean_n) ** 2 for n, _ in last))
     assert data['ns_per_kept'] == pytest.approx(slope)
     assert data['ns_per_kept'] > 0
+    few, many = (s['ns_per_step'] for s in steps[-2:])
+    assert data['ns_per_kept_random'] == pytest.approx((many - few) / 24)
     # Eight bytes each for the hash, the last use and the pointer, after a key of
     # ten counts, a rank and a flag.
     assert data['entry_bytes'] == 112

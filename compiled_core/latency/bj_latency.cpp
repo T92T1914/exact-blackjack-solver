@@ -21,18 +21,20 @@
 //   occupancy  the dealer cache filled with 1, 16 and 64 occupancy keys, then a
 //              lookup of one of them in a seeded random order.
 //
-// Three more plans time what a warm lookup is made of and call no value of the
-// core. machine.hpp says how.
+// Three more plans time parts of a warm lookup and ask the core for no value.
+// machine.hpp says how.
 //   cachelat   one load from each level of the memory hierarchy, from a chase
 //              through buffers of 4 KiB to 512 MiB. It fails when the curve has
-//              no plateau.
+//              no plateau or only one, when it falls from one to the next, and
+//              when it is still climbing at the largest buffer.
 //   mutex      one lock and unlock of a mutex nothing else holds.
-//   scan       the core's search along 1 to 64 kept entries, and what each
-//              further kept problem adds.
+//   scan       the core's hash of a key and its search along 1 to 64 kept
+//              entries, and what each further kept problem adds.
 // --quick takes fewer sizes and samples of these three, prints what it found and
-// needs no --output. It shows that a plan works. It is not a record.
-//   plateaus   no timing. The levels of the curve in a --curve file, found the
-//              way cachelat finds them.
+// needs no --output. It shows that a plan works, on a machine too busy for a
+// record. A curve still climbing at its end is then only reported.
+//   plateaus   no timing. The levels of the curve in a --curve file, found and
+//              refused the way cachelat does.
 //
 // Each sample of the core's plans is one call: read the clock, call, pass the
 // result's address to a sink the compiler cannot see through, read the clock
@@ -201,6 +203,10 @@ Options parse(int argc, char** argv) {
   }
   if ((options.plan == "plateaus") == options.curve.empty()) {
     throw Usage("--plan plateaus needs --curve, and no other plan takes one");
+  }
+  const bool timed = options.plan != "smoke" && options.plan != "plateaus";
+  if (timed && options.output.empty() && !options.quick) {
+    throw Usage("a timing plan needs --output");
   }
   if (options.samples == 0 || options.cold_samples == 0) {
     throw Usage("sample counts must be positive");
@@ -581,12 +587,24 @@ void write_ticks(std::ostream& out, const std::vector<std::uint64_t>& ticks) {
 }
 
 void print_levels(const std::vector<CurvePoint>& curve, const std::vector<Level>& levels) {
+  std::cout << std::defaultfloat << std::setprecision(6);
+  const auto line = [&](const Stretch& stretch) {
+    std::cout << curve[stretch.first].bytes << " to " << curve[stretch.last].bytes << " bytes, "
+              << stretch.latency << " ns a load\n";
+  };
   for (std::size_t i = 0; i < levels.size(); ++i) {
-    std::cout << std::defaultfloat << std::setprecision(6) << "level " << i + 1 << ": "
-              << curve[levels[i].first].bytes << " to " << curve[levels[i].last].bytes
-              << " bytes, " << levels[i].latency << " ns a load\n";
+    std::cout << "level " << i + 1 << ": ";
+    line(levels[i].flat);
+    for (const Stretch& stretch : levels[i].more) {
+      std::cout << "  climbing in level " << i + 1 << ": ";
+      line(stretch);
+    }
   }
 }
+
+const char* const kStillClimbing =
+    "the latency curve is still climbing at its largest buffer, so its last level is no "
+    "load from memory";
 
 void print_singles(const std::string& what, const std::vector<std::uint64_t>& ticks, double rate) {
   const double ns = 1e9 / rate;
@@ -614,6 +632,12 @@ void machine_plan(const Options& options, const std::vector<Request>& requests, 
                 << " ns a load\n";
     }
     const std::vector<Level> levels = find_levels(curve);
+    if (!ends_flat(curve, levels)) {
+      if (!options.quick) {
+        throw Failure(kStillClimbing);
+      }
+      std::cout << kStillClimbing << "\n";
+    }
     const std::vector<ChaseLevel> found = chase_levels(curve, levels, effort, options.seed);
     print_levels(curve, levels);
     for (const ChaseLevel& level : found) {
@@ -633,10 +657,20 @@ void machine_plan(const Options& options, const std::vector<Request>& requests, 
         out << "\n ],\n \"levels\": [";
         for (std::size_t i = 0; i < found.size(); ++i) {
           const ChaseLevel& level = found[i];
-          out << (i ? ",\n" : "\n") << "  {\"from_bytes\": " << curve[level.level.first].bytes
-              << ", \"to_bytes\": " << curve[level.level.last].bytes
-              << ", \"ns_per_load\": " << level.level.latency
-              << ", \"single_bytes\": " << level.single_bytes
+          const auto stretch = [&](const Stretch& s) {
+            out << "\"from_bytes\": " << curve[s.first].bytes
+                << ", \"to_bytes\": " << curve[s.last].bytes
+                << ", \"ns_per_load\": " << s.latency;
+          };
+          out << (i ? ",\n" : "\n") << "  {";
+          stretch(level.level.flat);
+          out << ", \"climbing\": [";
+          for (std::size_t k = 0; k < level.level.more.size(); ++k) {
+            out << (k ? ", {" : "{");
+            stretch(level.level.more[k]);
+            out << "}";
+          }
+          out << "], \"single_bytes\": " << level.single_bytes
               << ", \"samples\": " << level.singles.size() << ", \"histogram\": ";
           write_histogram(out, level.singles);
           out << "}";
@@ -663,9 +697,10 @@ void machine_plan(const Options& options, const std::vector<Request>& requests, 
     }
   }
   const double slope = scan ? ns_per_kept(steps, rate) : 0.0;
+  const double random_slope = scan ? ns_per_kept_random(steps, rate) : 0.0;
   if (scan) {
     std::cout << std::fixed << std::setprecision(3) << "each further kept problem: " << slope
-              << " ns\n";
+              << " ns, or " << random_slope << " ns from the random searches\n";
     if (!(slope > 0.0)) {
       throw Failure("a longer search did not take longer");
     }
@@ -675,7 +710,8 @@ void machine_plan(const Options& options, const std::vector<Request>& requests, 
       header(out);
       if (scan) {
         out << ",\n \"entry_bytes\": " << kSearchEntryBytes
-            << ",\n \"ns_per_kept\": " << slope;
+            << ",\n \"ns_per_kept\": " << slope
+            << ",\n \"ns_per_kept_random\": " << random_slope;
       }
       out << ",\n \"steps\": [";
       for (std::size_t i = 0; i < steps.size(); ++i) {
@@ -696,7 +732,11 @@ void machine_plan(const Options& options, const std::vector<Request>& requests, 
 int main_plan(const Options& options) {
   if (options.plan == "plateaus") {
     const std::vector<CurvePoint> curve = read_curve(options.curve);
-    print_levels(curve, find_levels(curve));
+    const std::vector<Level> levels = find_levels(curve);
+    print_levels(curve, levels);
+    if (!ends_flat(curve, levels)) {
+      throw Failure(kStillClimbing);
+    }
     return 0;
   }
   const std::vector<Request> requests = read_reference(options.reference);
@@ -721,9 +761,6 @@ int main_plan(const Options& options) {
       throw Refusal("the counter is not invariant, so its ticks are not timed");
     }
     std::cout << "the counter does not say it is invariant, so these times are rough\n";
-  }
-  if (options.output.empty() && !options.quick) {
-    throw Usage("a timing plan needs --output");
   }
 
   const double rate = ticks_per_second();

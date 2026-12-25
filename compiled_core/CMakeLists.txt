@@ -85,7 +85,7 @@ if(BJ_BUILD_LATENCY)
     latency/reference.cpp latency/steps.cpp)
   target_link_libraries(bj_latency PRIVATE bj_core)
   # The steps of a lookup that the harness times alone include the core's own
-  # search, so they are compiled with the options of the core.
+  # search, so they get the size and stack protector options of the core.
   set_source_files_properties(latency/steps.cpp PROPERTIES
     COMPILE_OPTIONS "${BJ_SIZE_OPTION};${BJ_UNPROTECTED_OPTION}")
   # What the harness reports about its own build: the configuration, the

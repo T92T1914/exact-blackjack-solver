@@ -10,31 +10,26 @@ namespace bjlatency {
 
 namespace {
 
-struct Stretch {
-  std::size_t first;
-  std::size_t last;
-  double span;    // largest size over smallest
-  double spread;  // largest latency over smallest
-};
-
 double median(std::vector<double> values) {
   std::sort(values.begin(), values.end());
   const std::size_t half = values.size() / 2;
   return values.size() % 2 ? values[half] : (values[half - 1] + values[half]) / 2.0;
 }
 
-double latency_of(const std::vector<CurvePoint>& curve, const Stretch& stretch) {
+double latency_of(const std::vector<CurvePoint>& curve, std::size_t first, std::size_t last) {
   std::vector<double> values;
-  for (std::size_t i = stretch.first; i <= stretch.last; ++i) {
+  for (std::size_t i = first; i <= last; ++i) {
     values.push_back(curve[i].latency);
   }
   return median(values);
 }
 
-// The longest flat stretch among the points nothing has taken, or one with a
-// span of zero. Two of one length are settled by the smaller spread.
-Stretch longest(const std::vector<CurvePoint>& curve, const std::vector<bool>& taken) {
-  Stretch best{0, 0, 0.0, 0.0};
+// Finds the longest flat stretch among the points nothing has taken. Two of one
+// length are settled by the smaller spread. Returns false when there is none.
+bool longest(const std::vector<CurvePoint>& curve, const std::vector<bool>& taken,
+             Stretch& best) {
+  double best_span = 0.0;    // largest size over smallest
+  double best_spread = 0.0;  // largest latency over smallest
   for (std::size_t first = 0; first < curve.size(); ++first) {
     double low = curve[first].latency;
     double high = low;
@@ -47,16 +42,19 @@ Stretch longest(const std::vector<CurvePoint>& curve, const std::vector<bool>& t
       const double span =
           static_cast<double>(curve[last].bytes) / static_cast<double>(curve[first].bytes);
       const double spread = high / low;
-      // Sizes are whole cache lines, so one octave can fall a hair short of 2.
-      if (last - first < 2 || span < kSpan * 0.999) {
+      // Sizes are whole cache lines, so an octave of small ones can fall one
+      // percent short of 2, and stretches of one length can differ by as much.
+      if (last - first < 2 || span < kSpan * 0.99) {
         continue;
       }
-      if (span > best.span * 1.001 || (span > best.span * 0.999 && spread < best.spread)) {
-        best = Stretch{first, last, span, spread};
+      if (span > best_span * 1.01 || (span > best_span * 0.99 && spread < best_spread)) {
+        best = Stretch{first, last, 0.0};
+        best_span = span;
+        best_spread = spread;
       }
     }
   }
-  return best;
+  return best_span > 0.0;
 }
 
 }  // namespace
@@ -72,37 +70,39 @@ std::vector<Level> find_levels(const std::vector<CurvePoint>& curve) {
   }
 
   std::vector<bool> taken(curve.size(), false);
-  std::vector<Level> levels;
-  for (;;) {
-    const Stretch found = longest(curve, taken);
-    if (found.span == 0.0) {
-      break;
-    }
-    const double latency = latency_of(curve, found);
-    const bool own = std::all_of(levels.begin(), levels.end(), [&](const Level& level) {
-      return latency >= kApart * level.latency || level.latency >= kApart * latency;
-    });
-    if (own) {
-      levels.push_back(Level{found.first, found.last, latency});
-    }
+  std::vector<Stretch> flat;
+  for (Stretch found{}; longest(curve, taken, found);) {
+    found.latency = latency_of(curve, found.first, found.last);
+    flat.push_back(found);
     std::fill(taken.begin() + static_cast<std::ptrdiff_t>(found.first),
               taken.begin() + static_cast<std::ptrdiff_t>(found.last) + 1, true);
   }
-
-  if (levels.empty()) {
+  if (flat.empty()) {
     throw std::runtime_error("the latency curve has no plateau");
   }
-  std::sort(levels.begin(), levels.end(),
-            [](const Level& a, const Level& b) { return a.first < b.first; });
-  for (std::size_t i = 1; i < levels.size(); ++i) {
-    if (levels[i].latency < levels[i - 1].latency) {
+  std::sort(flat.begin(), flat.end(),
+            [](const Stretch& a, const Stretch& b) { return a.first < b.first; });
+
+  std::vector<Level> levels;
+  for (const Stretch& stretch : flat) {
+    if (levels.empty() || stretch.latency >= kApart * levels.back().flat.latency) {
+      levels.push_back(Level{stretch, {}});
+    } else if (stretch.latency * kApart <= levels.back().flat.latency) {
       throw std::runtime_error("the latency curve falls from one plateau to the next");
+    } else {
+      levels.back().more.push_back(stretch);
     }
   }
   if (levels.size() == 1) {
     throw std::runtime_error("the latency curve has one plateau, so the chase never left a level");
   }
   return levels;
+}
+
+bool ends_flat(const std::vector<CurvePoint>& curve, const std::vector<Level>& levels) {
+  const Level& last = levels.back();
+  const Stretch& end = last.more.empty() ? last.flat : last.more.back();
+  return end.last + 1 == curve.size();
 }
 
 std::vector<CurvePoint> read_curve(const std::string& path) {

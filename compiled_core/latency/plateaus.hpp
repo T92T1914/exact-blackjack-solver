@@ -8,13 +8,16 @@
 // A stretch is flat when its largest latency is at most kFlat times its
 // smallest, it covers at least a factor of kSpan in size and it holds at least
 // three points. The longest flat stretch is taken first, then the next longest
-// that shares no point with it. A stretch within a factor of kApart of a level
-// already taken is part of the climb of that level, which the address
-// translation of large buffers causes, and is not a level of its own. The
-// latency of a level is the median over its points.
+// that shares no point with it, and so on. Its latency is the median over its
+// points.
 //
-// These limits are choices, not measurements. They fit processors whose levels
-// lie at least a factor of two apart.
+// From the smallest buffer up, a stretch less than kApart times as slow as the
+// level before it belongs to that level. The address translation of a large
+// buffer makes a level climb like that. The level keeps the latency of its first
+// stretch, since the core's tables are small, and lists the others.
+//
+// The three limits were chosen by hand. They fit processors whose levels lie at
+// least a factor of two apart.
 #pragma once
 
 #include <cstddef>
@@ -33,16 +36,26 @@ struct CurvePoint {
   double latency;
 };
 
-struct Level {
+struct Stretch {
   std::size_t first;  // index of its first point in the curve
   std::size_t last;   // index of its last point
   double latency;
 };
 
-// The levels from the smallest buffer up. Throws std::runtime_error when the
-// curve cannot come from a working chase: no flat stretch at all, only one, so
-// the chase never left its first level, or a level faster than a smaller one.
+struct Level {
+  Stretch flat;               // the one that speaks for the level
+  std::vector<Stretch> more;  // the slower ones after it
+};
+
+// The levels from the smallest buffer up. Throws std::runtime_error when no
+// stretch is flat, when there is only one level, or when a level is at most half
+// as slow as the one before it.
 std::vector<Level> find_levels(const std::vector<CurvePoint>& curve);
+
+// True when the last level is still flat at the largest buffer. Where it is not,
+// the curve was still climbing there and the largest buffer was too small to show
+// what a load from memory costs.
+bool ends_flat(const std::vector<CurvePoint>& curve, const std::vector<Level>& levels);
 
 // Reads a curve from a text file of `bytes latency` lines, where # starts a
 // comment line. Throws std::runtime_error naming the line it cannot read.

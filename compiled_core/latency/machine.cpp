@@ -27,10 +27,14 @@ struct alignas(kLineBytes) Line {
 };
 static_assert(sizeof(Line) == kLineBytes, "a chase visits one pointer to a cache line");
 
+// Every caller takes an odd number of values.
 std::uint64_t median(std::vector<std::uint64_t> values) {
   std::sort(values.begin(), values.end());
   return values[values.size() / 2];
 }
+
+// False once the system has refused to keep a buffer off large pages.
+bool g_large_pages_declined = true;
 
 // Memory for one chase, page aligned.
 class Buffer {
@@ -39,10 +43,11 @@ class Buffer {
       : bytes_(static_cast<std::size_t>(bytes)),
         memory_(::operator new(bytes_, std::align_val_t{kPageBytes})) {
 #if defined(__linux__)
-    // Where the kernel backs large allocations with 2 MiB pages by itself, ask it
-    // not to. The core's own tables are far too small to get one. A kernel with
-    // no such pages answers with an error, and there is nothing to decline.
-    (void)madvise(memory_, bytes_, MADV_NOHUGEPAGE);
+    // Some kernels back a large allocation with 2 MiB pages by themselves. A
+    // kernel built without them answers with an error, which is recorded.
+    if (madvise(memory_, bytes_, MADV_NOHUGEPAGE) != 0) {
+      g_large_pages_declined = false;
+    }
 #endif
   }
   ~Buffer() { ::operator delete(memory_, std::align_val_t{kPageBytes}); }
@@ -150,6 +155,7 @@ std::vector<ChaseSize> chase_curve(const Effort& effort, std::uint64_t seed) {
       at = chase(at, effort.loads);
       barrier();
       const std::uint64_t start = now();
+      barrier();
       at = chase(at, effort.loads);
       escape(at);
       const std::uint64_t stop = now();
@@ -175,16 +181,21 @@ std::vector<ChaseLevel> chase_levels(const std::vector<CurvePoint>& curve,
                                      std::uint64_t seed) {
   std::vector<ChaseLevel> out;
   SplitMix draw{seed ^ kLargestChase};
-  for (const Level& level : levels) {
-    ChaseLevel found{level, curve[(level.first + level.last) / 2].bytes, {}};
+  for (std::size_t i = 0; i < levels.size(); ++i) {
+    const Stretch& flat = levels[i].flat;
+    const std::size_t point =
+        i + 1 == levels.size() ? curve.size() - 1 : (flat.first + flat.last) / 2;
+    ChaseLevel found{levels[i], curve[point].bytes, {}};
+    // Before the buffer settles, since writing this much would push it out again.
+    found.singles.assign(effort.samples, 0);
     const Buffer buffer(found.single_bytes);
     Line* at =
         link_chase(buffer, static_cast<std::size_t>(found.single_bytes / kLineBytes), draw);
     at = chase(at, effort.loads);
-    found.singles.assign(effort.samples, 0);
     for (std::uint64_t& t : found.singles) {
       barrier();
       const std::uint64_t start = now();
+      barrier();
       at = at->next;
       escape(at);
       const std::uint64_t stop = now();
@@ -198,9 +209,10 @@ std::vector<ChaseLevel> chase_levels(const std::vector<CurvePoint>& curve,
 
 const char* page_policy() {
 #if defined(__linux__)
-  return "4 KiB, transparent huge pages declined";
+  return g_large_pages_declined ? "2 MiB pages declined with madvise"
+                                : "the system refused to decline 2 MiB pages";
 #else
-  return "the default of the system";
+  return "the system's default, no large pages asked for";
 #endif
 }
 
@@ -310,6 +322,19 @@ double ns_per_kept(const std::vector<Step>& steps, double ticks_per_second) {
     }
   }
   return (n * xy - x * y) / (n * xx - x * x);
+}
+
+double ns_per_kept_random(const std::vector<Step>& steps, double ticks_per_second) {
+  double few = 0.0, many = 0.0;
+  for (const Step& step : steps) {
+    if (step.position == "random" && step.kept == 16) {
+      few = ns_per_step(step, ticks_per_second);
+    } else if (step.position == "random" && step.kept == 64) {
+      many = ns_per_step(step, ticks_per_second);
+    }
+  }
+  // A random one of n entries ends the search after (n + 1) / 2 on average.
+  return (many - few) / ((65.0 - 17.0) / 2.0);
 }
 
 // --- checks with no timing ------------------------------------------------------------

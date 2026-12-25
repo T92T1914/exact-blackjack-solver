@@ -1,8 +1,8 @@
-// The steps of a warm lookup that the harness times alone: the lock and the
-// search along the kept entries.
+// The steps of a warm lookup that the harness times alone: the lock, and the
+// hash of a key with the search along the kept entries.
 //
-// steps.cpp is compiled with the options bj_core is compiled with, so the
-// search here is the core's find_kept built the way the core builds it.
+// steps.cpp is compiled with the size and stack protector options of bj_core, so
+// the search here is the core's find_kept with the core's optimization options.
 #pragma once
 
 #include <cstddef>
