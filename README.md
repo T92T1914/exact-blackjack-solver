@@ -439,11 +439,11 @@ bj/
   strategy.py               basic strategy by total, transcribed, with its fallbacks
   simulate.py               a Monte Carlo harness that checks the same numbers
   chart.py                  renders a chart as Markdown, and parses one back
-  cli.py                    the command line: advise one hand, or print the derived chart
+  cli.py                    the command line: advise a hand, check a record, print the chart
   caches.py                 inspects or clears the solver's memo tables
 
   joint_split.py            a separate reference for two hands sharing one shoe
-  joint_resplit.py          shared shoe play of a pair other than aces, with one resplit
+  joint_resplit.py          shared shoe play of a pair other than aces, with at most one resplit
   joint_ace_resplit.py      shared shoe play of split aces, with one optional resplit
   common_shoe.py            the two hand shared shoe model
   bounded_resplit.py        the resplit model for a pair other than aces
@@ -454,10 +454,10 @@ bj/
   record.py                 saved decision records
   replay.py                 recalculates a saved record and compares it
   calculation.py            computes one request in a worker process it owns
-  supervised_replay.py      replays a saved record in that worker
+  supervised_replay.py      replays a saved record in an owned worker process
   compiled_core.py          calls the optional C++ core
 compiled_core/  the C++ core and its native latency harness
-tools/          builds the site and figures, and runs the studies and timings
+tools/          builds the site and figures, runs studies and timings, checks installs
 demo.py         runs the command line from a checkout, nothing installed
 tests/          tests and the reference calculations they compare against
 ```
