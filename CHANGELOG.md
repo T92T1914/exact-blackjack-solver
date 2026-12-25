@@ -7,6 +7,14 @@ reports is `bj.__version__`.
 
 ## [Unreleased]
 
+### Added
+* `BJ_CORE_SIZE_FLAGS`, a CMake option that is on by default. Turning it off
+  builds `bj_core` without its size flag so `bj_latency` can time the
+  difference. The section The size flag of `docs/compiled-core.md` reports two
+  warm and two cold runs of each build, saved in
+  `docs/compiled-latency-size-*.json`. The directions were mixed and the module
+  keeps the flag.
+
 ## [0.3.0], 2026-12-24
 
 ### Added

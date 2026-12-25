@@ -634,6 +634,69 @@ the pyperf runs never timed, on these keys and this machine.
 recomputes every percentile and interval from the saved samples. It does not
 time anything.
 
+## The size flag
+
+The module keeps the flags nanobind gave its sources, one of which asks the
+compiler to favor small code: `/Os` on MSVC and `-Os` elsewhere.
+[nanobind's documentation](https://nanobind.readthedocs.io/en/latest/api_cmake.html)
+suggests size for the bindings and the configured optimization for a project's
+own code. `-DBJ_CORE_SIZE_FLAGS=OFF` builds `bj_core` without that flag and
+changes nothing else, so the harness can time the difference. It is on by
+default.
+
+One turn at revision `2a43d72` built the harness both ways on the desktop of the
+run above, with the same compiler, clock and load rule. Both builds agreed with
+the Python reference on the smoke plan and on every timed value. The warm and
+cold plans each ran in the order flag, no flag, no flag, flag. All eight runs
+were kept on their first try, at mean loads between 20.0 and 29.3 percent. The
+[load record](compiled-latency-size-load.json) holds each try, and the saved
+samples are in four files:
+[flag first](compiled-latency-size-flag-1.json),
+[flag second](compiled-latency-size-flag-2.json),
+[no flag first](compiled-latency-size-no-flag-1.json) and
+[no flag second](compiled-latency-size-no-flag-2.json).
+
+### Warm medians
+
+| Request | Flag, first | No flag, first | No flag, second | Flag, second |
+|---|---|---|---|---|
+| dealer ace up | 40 ns | 50 ns | 50 ns | 40 ns |
+| dealer six up | 40 ns | 50 ns | 40 ns | 40 ns |
+| dealer ten up | 40 ns | 50 ns | 40 ns | 50 ns |
+| hard 5 against 2 | 50 ns | 50 ns | 50 ns | 70 ns |
+| hard 16 against ten | 60 ns | 50 ns | 60 ns | 60 ns |
+| soft 18 against 9 | 70 ns | 50 ns | 50 ns | 60 ns |
+
+### Cold medians
+
+| Request | Flag, first | No flag, first | No flag, second | Flag, second |
+|---|---|---|---|---|
+| dealer ace up | 22.7 us | 21.9 us | 22.5 us | 23 us |
+| dealer six up | 14.1 us | 10.7 us | 10.3 us | 10.9 us |
+| dealer ten up | 2.78 us | 3.71 us | 3.15 us | 2.83 us |
+| hard 5 against 2 | 36.7 ms | 35 ms | 37 ms | 36 ms |
+| hard 16 against ten | 57 us | 53.7 us | 80.2 us | 56.7 us |
+| soft 18 against 9 | 2.16 ms | 1.67 ms | 1.83 ms | 1.83 ms |
+
+### What it settles
+
+Of the twelve medians, both runs without the flag were faster than both runs
+with it on four, slower on two, and on six the two builds overlapped. One build
+also moved between its own two runs, on the cold medians by up to 29 percent
+with the flag and 49 percent without it. Two runs of each build on a desktop
+that was not isolated are too few to put a size on the flag's effect, and the
+directions are mixed, so the module keeps it.
+
+The [prediction](compiled-latency-predictions.md#the-size-flag) was written
+before these runs and missed in places. Taking the runs in the order they were
+timed, two warm pairs of twelve were two steps apart where at most one was
+expected, and four cold pairs of twelve differed by more than 15 percent. The hand
+that fills the most states, hard 5 against 2, did not gain.
+
+This compares one flag under one compiler on one machine. It says nothing about
+GCC or Clang, or about the module reached through nanobind, and the occupancy
+plan was not run.
+
 ## What the timings do not show
 
 1. Each run is one session on one desktop. pyperf warned during each run that
@@ -649,8 +712,9 @@ time anything.
    time in the Python split routes.
 4. They compare this C++ with this Python. They do not show how fast either
    language can be, and I compare no other project.
-5. The core was built with nanobind's default release options. I tried no other
-   optimization settings. The memory figure above counts what the caches hold,
+5. The core was built with nanobind's default release options. The Python
+   benchmark tried no other optimization settings, and the native harness tried
+   [one](#the-size-flag). The memory figure above counts what the caches hold,
    and I did not measure the memory of the process.
 6. Each timed pyperf process repeats one request, so a warm core call finds one
    object in its cache. A cache is searched in order, and only the

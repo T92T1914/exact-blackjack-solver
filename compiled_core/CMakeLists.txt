@@ -23,7 +23,7 @@ endif()
 project(${SKBUILD_PROJECT_NAME} LANGUAGES CXX)
 
 option(BJ_BUILD_LATENCY "Build the native timing harness bj_latency" OFF)
-option(BJ_CORE_SIZE_FLAGS "Compile bj_core to favour small code" ON)
+option(BJ_CORE_SIZE_FLAGS "Compile bj_core to favor small code" ON)
 
 # A build outside scikit-build-core with no type named is optimized, so the
 # harness does not time an unoptimized core by accident. Generators with
