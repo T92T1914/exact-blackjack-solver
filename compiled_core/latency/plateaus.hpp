@@ -13,11 +13,14 @@
 //
 // From the smallest buffer up, a stretch less than kApart times as slow as the
 // level before it belongs to that level. The address translation of a large
-// buffer makes a level climb like that. The level keeps the latency of its first
-// stretch, since the core's tables are small, and lists the others.
+// buffer can make a level climb like that. A level takes the latency of its first
+// stretch, since the core's tables are small. The last level takes that of its last
+// stretch, since a load from memory should find nothing in a cache. A level lists
+// its other stretches beside the one that speaks for it.
 //
 // The three limits were chosen by hand. They fit processors whose levels lie at
-// least a factor of two apart.
+// least a factor of two apart. In a virtual machine a level can climb by more than
+// that, and the slower part then counts as a level of its own.
 #pragma once
 
 #include <cstddef>
@@ -43,13 +46,13 @@ struct Stretch {
 };
 
 struct Level {
-  Stretch flat;               // the one that speaks for the level
-  std::vector<Stretch> more;  // the slower ones after it
+  Stretch flat;                 // the one that speaks for the level
+  std::vector<Stretch> others;  // the rest, from the smallest buffer up
 };
 
 // The levels from the smallest buffer up. Throws std::runtime_error when no
-// stretch is flat, when there is only one level, or when a level is at most half
-// as slow as the one before it.
+// stretch is flat, when there is only one level, or when a stretch has at most half
+// the latency of the level before it.
 std::vector<Level> find_levels(const std::vector<CurvePoint>& curve);
 
 // True when the last level is still flat at the largest buffer. Where it is not,

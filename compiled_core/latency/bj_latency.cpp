@@ -677,8 +677,8 @@ void print_levels(const std::vector<CurvePoint>& curve, const std::vector<Level>
   for (std::size_t i = 0; i < levels.size(); ++i) {
     std::cout << "level " << i + 1 << ": ";
     line(levels[i].flat);
-    for (const Stretch& stretch : levels[i].more) {
-      std::cout << "  climbing in level " << i + 1 << ": ";
+    for (const Stretch& stretch : levels[i].others) {
+      std::cout << "  also in level " << i + 1 << ": ";
       line(stretch);
     }
   }
@@ -747,10 +747,10 @@ void write_hierarchy(std::ostream& out, const Hierarchy& found) {
     const ChaseLevel& level = found.levels[i];
     out << (i ? ",\n" : "\n") << "  {";
     stretch(level.level.flat);
-    out << ", \"climbing\": [";
-    for (std::size_t k = 0; k < level.level.more.size(); ++k) {
+    out << ", \"others\": [";
+    for (std::size_t k = 0; k < level.level.others.size(); ++k) {
       out << (k ? ", {" : "{");
-      stretch(level.level.more[k]);
+      stretch(level.level.others[k]);
       out << "}";
     }
     out << "], \"single_bytes\": " << level.single_bytes
