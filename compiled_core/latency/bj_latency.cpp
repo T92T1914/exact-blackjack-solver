@@ -7,7 +7,7 @@
 // wrapper would pass after its checks.
 //
 // Plans:
-//   smoke      no timing. Every request in the reference file, cold, warm and
+//   smoke      reports no time. Every request in the reference file, cold, warm and
 //              through an object nothing keeps, then all 64 occupancy keys kept
 //              at once and asked in a seeded order, then lookups of those keys
 //              after reads of 4 KiB and 1 MiB. Every value is compared with
@@ -58,7 +58,7 @@
 // times something else, and a counter that is not invariant, since its ticks
 // do not convert to seconds. A quick run only warns about the counter, because
 // some virtual machines hide that it is invariant. The smoke plan runs on any
-// build. It also walks a few chases and searches with no timing, to check that
+// build. It also walks a few chases and searches and reports no time for them, to check that
 // each does what the machine plans say it does.
 #include <algorithm>
 #include <array>
@@ -769,7 +769,7 @@ struct Placement {
   EvictionBuffer eviction;
   std::vector<std::uint64_t> ticks;  // one probe to a sample
   double latency;                    // nanoseconds for one load of the probe
-  std::size_t nearest;               // counted from 1, like the levels
+  bool fits;                         // whether that is the level's own latency
 };
 
 // The lookups of the level plan, after the probe has shown where each walk leaves a
@@ -791,14 +791,15 @@ void level_plan(const Options& options, const std::vector<Request>& requests,
     std::vector<std::uint64_t> ticks = time_probe(eviction, effort, options.seed);
     const double latency = (static_cast<double>(percentile(ticks, 0.5)) - clock_ticks) * 1e9 /
                            rate / static_cast<double>(kProbeLoads);
-    const std::size_t nearest = nearest_level(found.levels, latency) + 1;
+    const bool fits = fits_level(found.levels, i, latency);
     std::cout << std::fixed << std::setprecision(2) << "after a walk of " << bytes << " bytes: "
-              << latency << " ns a load, nearest to level " << nearest << "\n";
-    if (nearest != i + 1) {
+              << latency << " ns a load, and level " << i + 1 << " takes "
+              << found.levels[i].level.flat.latency << "\n";
+    if (!fits) {
       missed += (missed.empty() ? "" : "\n") + std::string("the walk for level ") +
-                std::to_string(i + 1) + " leaves its lines in level " + std::to_string(nearest);
+                std::to_string(i + 1) + " does not leave its lines there";
     }
-    placements.push_back(Placement{std::move(eviction), std::move(ticks), latency, nearest});
+    placements.push_back(Placement{std::move(eviction), std::move(ticks), latency, fits});
   }
   if (!missed.empty()) {
     if (!options.quick) {
@@ -832,7 +833,7 @@ void level_plan(const Options& options, const std::vector<Request>& requests,
         out << (i ? ",\n" : "\n") << "  {\"level\": " << i + 1
             << ", \"walk_bytes\": " << placed.eviction.bytes() << ", \"loads\": " << kProbeLoads
             << ", \"ns_per_load\": " << placed.latency
-            << ", \"nearest_level\": " << placed.nearest
+            << ", \"fits\": " << (placed.fits ? "true" : "false")
             << ", \"samples\": " << placed.ticks.size() << ", \"histogram\": ";
         write_histogram(out, placed.ticks);
         out << "}";

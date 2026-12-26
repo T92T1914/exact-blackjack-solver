@@ -289,12 +289,12 @@ def test_the_quick_level_plan_checks_every_cell_and_times_none(tmp_path):
         assert probe['samples'] == sum(n for _, n in probe['histogram']) == 101
         ticks = middle(probe['histogram']) - middle(data['overhead']['histogram'])
         assert probe['ns_per_load'] == pytest.approx(ticks * 1e9 / rate / probe['loads'])
-        gaps = [abs(math.log(max(probe['ns_per_load'], 1e-3) / level['ns_per_load']))
-                for level in data['levels']]
-        assert probe['nearest_level'] == gaps.index(min(gaps)) + 1
+        ratio = probe['ns_per_load'] / data['levels'][probe['level'] - 1]['ns_per_load']
+        slow_enough = probe['level'] == 1 or ratio >= 1 / 1.5
+        fast_enough = probe['level'] == count or ratio <= 1.5
+        assert probe['fits'] is (slow_enough and fast_enough)
     # A walk that read nothing would leave every probe in the first level.
     assert data['probes'][-1]['ns_per_load'] > 2 * data['probes'][0]['ns_per_load']
-    assert data['probes'][-1]['nearest_level'] > 1
 
     cells = [(run['level'], run['kept']) for run in data['runs']]
     assert cells == [(level, kept) for level in range(1, count + 1) for kept in (1, 16, 64)]

@@ -106,21 +106,23 @@ class Buffer;
 // that level. The walk goes in address order, which is quicker than a chase, and
 // time_probe shows where it really leaves things.
 //
-// The walk pushes out more than the kept entry and answer a lookup reads. Below the
-// first level it takes these along, and a predicted time has to count them:
-//   * the code of the lookup, the mutex and the clock, which shares those levels
-//   * the address translations of the pages a lookup reads, so after a long walk a
-//     load can wait for a translation from memory before it waits for its data
+// A lookup reads the lock, each kept entry up to the one it finds, and the kept
+// answer. The walk pushes all of these out, and a longer walk takes more along that
+// a predicted time has to count:
 //   * the stack below the caller, where the lookup writes. Only the caller's own key
 //     is read again before the clock starts.
+//   * from the third level on, the code of the lookup, the mutex and the clock. A
+//     walk that fits in the second level leaves code where it was.
+//   * the address translations of the pages a lookup reads, so after a long walk a
+//     load can wait for a translation from memory before it waits for its data.
 class EvictionBuffer {
  public:
   explicit EvictionBuffer(std::uint64_t bytes);
   ~EvictionBuffer();
   EvictionBuffer(EvictionBuffer&&) noexcept;
 
-  // Reads every line once, then runs 256 fences to give the last lines the
-  // processor fetched ahead time to arrive.
+  // Reads every line once. On x86-64 it then runs 256 fences, which gives the last
+  // lines the processor fetched ahead time to arrive.
   void walk() const;
 
   std::uint64_t bytes() const { return bytes_; }
@@ -130,18 +132,22 @@ class EvictionBuffer {
   std::unique_ptr<Buffer> buffer_;
 };
 
-// The loads in one probe. The clock on the target advances 10 ns at a time, too
-// coarse to tell one load from the first level from one from the second.
+// The loads in one probe. The clock of a Ryzen 7 7800X3D advances 10 ns at a time,
+// too coarse to tell one load from the first level from one from the second.
 constexpr std::uint64_t kProbeLoads = 64;
 
 // Chases once through kProbeLoads lines spread over eight pages the walk never
 // reads, walks, then times the same chase, `effort.batches` times over. The time
-// for one load says which level the walk leaves a line in.
+// for one load says which level the walk leaves a line in. Every sample draws its
+// lines and their order again, so the processor cannot learn the pattern.
 std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effort& effort,
                                       std::uint64_t seed);
 
-// The index of the level whose latency is nearest to `latency` as a ratio.
-std::size_t nearest_level(const std::vector<ChaseLevel>& levels, double latency);
+// True when a probe at `latency` found its lines in level `index`: within a factor
+// of 1.5 of what the chase found there. Lines spread over two levels fall outside
+// that. The first level has no lower limit, since nothing is faster. The last has no
+// upper one, since a load from memory may also wait for its address translation.
+bool fits_level(const std::vector<ChaseLevel>& levels, std::size_t index, double latency);
 
 // --- steps --------------------------------------------------------------------------
 
@@ -180,7 +186,7 @@ double ns_per_kept(const std::vector<Step>& steps, double ticks_per_second);
 // each of these is hard to predict at both counts.
 double ns_per_kept_random(const std::vector<Step>& steps, double ticks_per_second);
 
-// --- checks with no timing ------------------------------------------------------------
+// --- checks that report no time -------------------------------------------------------
 
 // Walks chases of several sizes and throws std::runtime_error unless each visits
 // as many different lines as it should and ends where it began. Runs the walk and

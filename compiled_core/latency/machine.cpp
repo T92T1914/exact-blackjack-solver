@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <mutex>
 #include <new>
 #include <numeric>
@@ -261,10 +260,9 @@ std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effo
                                       std::uint64_t seed) {
   const Buffer own(kProbeLines * kLineBytes);
   SplitMix draw{seed ^ eviction.bytes()};
-  Line* at = link_chase(own, kProbeLines, kProbeLoads, draw);
   std::vector<std::uint64_t> ticks(effort.batches, 0);
   for (std::uint64_t& t : ticks) {
-    at = chase(at, kProbeLoads);
+    Line* at = chase(link_chase(own, kProbeLines, kProbeLoads, draw), kProbeLoads);
     escape(at);
     eviction.walk();
     barrier();
@@ -279,20 +277,11 @@ std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effo
   return ticks;
 }
 
-std::size_t nearest_level(const std::vector<ChaseLevel>& levels, double latency) {
-  // The clock's own cost can come out above a very short probe.
-  const double least = 1e-3;
-  std::size_t nearest = 0;
-  double smallest = std::numeric_limits<double>::infinity();
-  for (std::size_t i = 0; i < levels.size(); ++i) {
-    const double gap =
-        std::fabs(std::log(std::max(latency, least) / levels[i].level.flat.latency));
-    if (gap < smallest) {
-      smallest = gap;
-      nearest = i;
-    }
-  }
-  return nearest;
+bool fits_level(const std::vector<ChaseLevel>& levels, std::size_t index, double latency) {
+  const double expected = levels[index].level.flat.latency;
+  const bool slow_enough = index == 0 || latency >= expected / 1.5;
+  const bool fast_enough = index + 1 == levels.size() || latency <= expected * 1.5;
+  return slow_enough && fast_enough;
 }
 
 // --- steps --------------------------------------------------------------------------
@@ -416,7 +405,7 @@ double ns_per_kept_random(const std::vector<Step>& steps, double ticks_per_secon
   return (many - few) / ((65.0 - 17.0) / 2.0);
 }
 
-// --- checks with no timing ------------------------------------------------------------
+// --- checks that report no time -------------------------------------------------------
 
 std::size_t check_machine_plans(const std::vector<const Request*>& keys, std::uint64_t seed) {
   std::size_t checked = 0;
