@@ -132,11 +132,16 @@ def test_the_last_level_takes_the_latency_of_its_largest_buffers(tmp_path):
 
 
 def test_a_memory_level_that_climbs_a_little_still_ends_flat(tmp_path):
-    # Memory gains 5 percent an octave, so its first point is more than 25 percent
-    # below its last. Its last four octaves are flat all the same.
+    # Memory gains 5 percent an octave and a little more at its last point, which is
+    # then more than 25 percent above its first. Its last four octaves are flat all
+    # the same, and a longer flat stretch stops one point short of the end.
     curve = planted([(32 * KIB, 0.9), (512 * KIB, 3.3), (8 * MIB, 14.0), (None, 108.0)])
     curve = [(size, ns * 1.05 ** max(0.0, math.log2(size / (16 * MIB)))) for size, ns in curve]
-    assert curve[-1][1] > 1.25 * next(ns for size, ns in curve if size == 16 * MIB)
+    curve[-1] = (LARGEST, curve[-1][1] * 1.02)
+    memory = [ns for size, ns in curve if size >= 16 * MIB]
+    assert memory[-1] > 1.25 * memory[0]
+    assert memory[-1] < 1.25 * memory[4]
+    assert memory[-2] < 1.25 * memory[1]
     done = find(tmp_path, curve)
     assert done.returncode == 0, done.stderr
     found = levels_of(done.stdout)
