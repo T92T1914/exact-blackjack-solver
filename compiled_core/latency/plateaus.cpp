@@ -24,10 +24,11 @@ double latency_of(const std::vector<CurvePoint>& curve, std::size_t first, std::
   return median(values);
 }
 
-// Finds the longest flat stretch among the points nothing has taken. Two of one
-// length are settled by the smaller spread. Returns false when there is none.
+// Finds the longest flat stretch among the points nothing has taken, or the longest
+// that ends at the last point. Two of one length are settled by the smaller spread.
+// Returns false when there is none.
 bool longest(const std::vector<CurvePoint>& curve, const std::vector<bool>& taken,
-             Stretch& best) {
+             bool at_the_end, Stretch& best) {
   double best_span = 0.0;    // largest size over smallest
   double best_spread = 0.0;  // largest latency over smallest
   for (std::size_t first = 0; first < curve.size(); ++first) {
@@ -44,7 +45,8 @@ bool longest(const std::vector<CurvePoint>& curve, const std::vector<bool>& take
       const double spread = high / low;
       // Sizes are whole cache lines, so an octave of small ones can fall one
       // percent short of 2, and stretches of one length can differ by as much.
-      if (last - first < 2 || span < kSpan * 0.99) {
+      if (last - first < 2 || span < kSpan * 0.99 ||
+          (at_the_end && last + 1 < curve.size())) {
         continue;
       }
       if (span > best_span * 1.01 || (span > best_span * 0.99 && spread < best_spread)) {
@@ -71,11 +73,18 @@ std::vector<Level> find_levels(const std::vector<CurvePoint>& curve) {
 
   std::vector<bool> taken(curve.size(), false);
   std::vector<Stretch> flat;
-  for (Stretch found{}; longest(curve, taken, found);) {
+  const auto take = [&](Stretch found) {
     found.latency = latency_of(curve, found.first, found.last);
     flat.push_back(found);
     std::fill(taken.begin() + static_cast<std::ptrdiff_t>(found.first),
               taken.begin() + static_cast<std::ptrdiff_t>(found.last) + 1, true);
+  };
+  Stretch found{};
+  if (longest(curve, taken, true, found)) {
+    take(found);
+  }
+  while (longest(curve, taken, false, found)) {
+    take(found);
   }
   if (flat.empty()) {
     throw std::runtime_error("the latency curve has no plateau");

@@ -131,6 +131,20 @@ def test_the_last_level_takes_the_latency_of_its_largest_buffers(tmp_path):
     assert 'also in level 4' in done.stdout
 
 
+def test_a_memory_level_that_climbs_a_little_still_ends_flat(tmp_path):
+    # Memory gains 5 percent an octave, so its first point is more than 25 percent
+    # below its last. Its last four octaves are flat all the same.
+    curve = planted([(32 * KIB, 0.9), (512 * KIB, 3.3), (8 * MIB, 14.0), (None, 108.0)])
+    curve = [(size, ns * 1.05 ** max(0.0, math.log2(size / (16 * MIB)))) for size, ns in curve]
+    assert curve[-1][1] > 1.25 * next(ns for size, ns in curve if size == 16 * MIB)
+    done = find(tmp_path, curve)
+    assert done.returncode == 0, done.stderr
+    found = levels_of(done.stdout)
+    assert len(found) == 4
+    assert found[-1][1] == LARGEST
+    assert 108.0 < found[-1][2] < curve[-1][1]
+
+
 def test_a_curve_still_climbing_at_its_largest_buffer_fails(tmp_path):
     # The last octave of a 96 MiB cache that keeps part of a buffer it cannot hold.
     curve = planted([(32 * KIB, 0.9), (1 * MIB, 3.0), (None, 10.0)])
