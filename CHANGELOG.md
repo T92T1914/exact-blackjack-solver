@@ -8,6 +8,9 @@ reports is `bj.__version__`.
 ## [Unreleased]
 
 ### Added
+* A short section on the project site about the C++ core and the native harness,
+  with links to `docs/compiled-core.md` and the saved run. A test ties each of
+  its timings to `docs/compiled-latency.json`.
 * `BJ_CORE_SIZE_FLAGS`, a CMake option that is on by default. Turning it off
   builds `bj_core` without its size flag so `bj_latency` can time the
   difference. The section The size flag of `docs/compiled-core.md` reports two
