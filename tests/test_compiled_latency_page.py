@@ -137,6 +137,7 @@ def test_the_project_site_section_says_no_more_than_the_saved_run():
     low, high = (pick(run['summary']['p50']['ns'] for run in cold) for pick in (min, max))
     assert f'from {low / 1e3:.3g} microseconds to {high / 1e6:.3g} milliseconds' in text
     assert 'One saved run on one desktop' in text
+    assert f'agree within {PLANS["warm"]["tolerance"]}' in text
     assert 'include the two clock reads around each call' in text
     assert '/blob/main/docs/compiled-core.md' in section
     assert '/blob/main/docs/compiled-latency.json' in section
