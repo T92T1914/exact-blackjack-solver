@@ -107,8 +107,8 @@ class Buffer;
 // time_probe shows where it really leaves things.
 //
 // A lookup reads the lock, each kept entry up to the one it finds, and the kept
-// answer. The walk pushes all of these out, and a longer walk takes more along that
-// a predicted time has to count:
+// answer. A walk past the first level pushes all of these out, and a longer walk
+// takes more along that a predicted time has to count:
 //   * the stack below the caller, where the lookup writes. Only the caller's own key
 //     is read again before the clock starts.
 //   * from the third level on, the code of the lookup, the mutex and the clock. A
@@ -144,9 +144,10 @@ std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effo
                                       std::uint64_t seed);
 
 // True when a probe at `latency` found its lines in level `index`: within a factor
-// of 1.5 of what the chase found there. Lines spread over two levels fall outside
-// that. The first level has no lower limit, since nothing is faster. The last has no
-// upper one, since a load from memory may also wait for its address translation.
+// of 1.5 of what the chase found there. Lines spread evenly over two levels fall
+// outside that, and a smaller share in the wrong one can pass. The first level has no
+// lower limit, since nothing is faster. The last has no upper one, since a load from
+// memory may also wait for its address translation.
 bool fits_level(const std::vector<ChaseLevel>& levels, std::size_t index, double latency);
 
 // --- steps --------------------------------------------------------------------------
