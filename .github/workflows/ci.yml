@@ -97,7 +97,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements.txt
-      - name: Find the levels of the memory hierarchy, quickly
+      - name: Find the levels of the memory hierarchy and look up from each, quickly
         shell: bash
         run: |
           harness=build/latency/bj_latency
@@ -106,6 +106,7 @@ jobs:
           fi
           echo "BJ_LATENCY_HARNESS=$harness" >> "$GITHUB_ENV"
           "$harness" --plan cachelat --quick
+          "$harness" --plan level --quick
       - name: Planted curves and the quick machine plans
         shell: bash
         run: python -m pytest -q tests/test_latency_machine.py

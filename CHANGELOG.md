@@ -23,6 +23,12 @@ reports is `bj.__version__`.
   a key and its search along 1 to 64 kept entries. `--quick` runs a short version
   of each. CI runs those on Linux and Windows, along with curves planted to pass
   and to fail. The repository holds no recorded run of these plans yet.
+* `bj_latency --plan level` makes the lookups of the occupancy plan with what they
+  read pushed down to each level `cachelat` finds, by reading a buffer between an
+  untimed lookup and the timed one. A short chase shows where that buffer leaves
+  things, and a full run fails where that is not the level, before it times a
+  lookup. Every value is checked against the Python reference. With `--quick` the
+  plan makes the same calls and does not time a lookup.
 
 ## [0.3.0], 2026-12-24
 

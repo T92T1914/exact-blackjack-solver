@@ -32,6 +32,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -48,10 +49,15 @@ struct Effort {
   std::size_t batches;
   std::uint64_t steps;  // in one batch
   std::size_t samples;  // timed one at a time
+  // Each cell of the level plan stops at `placed` lookups, or once
+  // `placed_seconds` have passed and it holds `placed_least`.
+  std::size_t placed;
+  double placed_seconds;
+  std::size_t placed_least;
 };
 
-constexpr Effort kFull{4, 9, 1u << 20, 1001, 1000, 1000000};
-constexpr Effort kQuick{2, 3, 1u << 17, 101, 1000, 20000};
+constexpr Effort kFull{4, 9, 1u << 20, 1001, 1000, 1000000, 100000, 20.0, 4000};
+constexpr Effort kQuick{2, 3, 1u << 17, 101, 1000, 20000, 200, 0.5, 50};
 
 constexpr std::uint64_t kSmallestChase = 4096;
 constexpr std::uint64_t kLargestChase = 512ull << 20;
@@ -88,6 +94,61 @@ std::vector<ChaseLevel> chase_levels(const std::vector<CurvePoint>& curve,
 
 // What was asked of the system for the pages of every buffer so far.
 const char* page_policy();
+
+// --- a forced level -----------------------------------------------------------------
+
+class Buffer;
+
+// Pushes what was just read down to one level of the memory hierarchy, by reading
+// a buffer of its own after it. A chase through a buffer of some size finds each
+// line where it was left after that many bytes of other lines were read. So a walk
+// as long as the chase that found a level leaves whatever was read before it in
+// that level. The walk goes in address order, which is quicker than a chase, and
+// time_probe shows where it really leaves things.
+//
+// A lookup reads the lock, each kept entry up to the one it finds, and the kept
+// answer. A walk past the first level pushes all of these out, and a longer walk
+// takes more along that a predicted time has to count:
+//   * the stack below the caller, where the lookup writes. Only the caller's own key
+//     is read again before the clock starts.
+//   * from the third level on, the code of the lookup, the mutex and the clock. A
+//     walk that fits in the second level leaves code where it was.
+//   * the address translations of the pages a lookup reads, so after a long walk a
+//     load can wait for a translation from memory before it waits for its data.
+class EvictionBuffer {
+ public:
+  explicit EvictionBuffer(std::uint64_t bytes);
+  ~EvictionBuffer();
+  EvictionBuffer(EvictionBuffer&&) noexcept;
+
+  // Reads every line once. On x86-64 it then runs 256 fences, which gives the last
+  // lines the processor fetched ahead time to arrive.
+  void walk() const;
+
+  std::uint64_t bytes() const { return bytes_; }
+
+ private:
+  std::uint64_t bytes_;
+  std::unique_ptr<Buffer> buffer_;
+};
+
+// The loads in one probe. The clock of a Ryzen 7 7800X3D advances 10 ns at a time,
+// too coarse to tell one load from the first level from one from the second.
+constexpr std::uint64_t kProbeLoads = 64;
+
+// Chases once through kProbeLoads lines spread over eight pages the walk never
+// reads, walks, then times the same chase, `effort.batches` times over. The time
+// for one load says which level the walk leaves a line in. Every sample draws its
+// lines and their order again, so the processor cannot learn the pattern.
+std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effort& effort,
+                                      std::uint64_t seed);
+
+// True when a probe at `latency` found its lines in level `index`: within a factor
+// of 1.5 of what the chase found there. Lines spread evenly over two levels fall
+// outside that, and a smaller share in the wrong one can pass. The first level has no
+// lower limit, since nothing is faster. The last has no upper one, since a load from
+// memory may also wait for its address translation.
+bool fits_level(const std::vector<ChaseLevel>& levels, std::size_t index, double latency);
 
 // --- steps --------------------------------------------------------------------------
 
@@ -126,11 +187,12 @@ double ns_per_kept(const std::vector<Step>& steps, double ticks_per_second);
 // each of these is hard to predict at both counts.
 double ns_per_kept_random(const std::vector<Step>& steps, double ticks_per_second);
 
-// --- checks with no timing ------------------------------------------------------------
+// --- checks that report no time -------------------------------------------------------
 
 // Walks chases of several sizes and throws std::runtime_error unless each visits
-// every line of its buffer once and ends where it began. Then searches for every
-// key among 1 to 64 entries and throws unless each is found where it was put.
+// as many different lines as it should and ends where it began. Runs the walk and
+// the probe of the level plan. Then searches for every key among 1 to 64 entries and
+// throws unless each is found where it was put.
 // Returns how many lines and searches it checked.
 std::size_t check_machine_plans(const std::vector<const Request*>& keys, std::uint64_t seed);
 
