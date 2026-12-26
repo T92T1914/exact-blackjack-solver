@@ -120,6 +120,29 @@ def test_the_prose_is_the_saved_load_record():
     assert f'ran at {dropped[0]} percent' in TEXT
     assert f'ran at {kept["warm"]}, {kept["cold"]} and {kept["occupancy"]} percent' in TEXT
 
+def test_the_project_site_section_says_no_more_than_the_saved_run():
+    page = (ROOT / 'site/index.html').read_text(encoding='utf-8')
+    section = page.split('<section class="panel" id="compiled-core">', 1)[1]
+    text = ' '.join(re.sub(r'<[^>]+>', ' ', section.split('</section>', 1)[0]).split())
+    warm, cold = PLANS['warm']['runs'], PLANS['cold']['runs']
+    medians = {kind: {run['summary']['p50']['ns'] for run in warm if run['kind'] == kind}
+               for kind in ('dealer', 'hand')}
+    assert [round(ns) for ns in medians['dealer']] == [40]
+    assert [round(ns) for ns in medians['hand']] == [50]
+    assert [run['kind'] for run in warm] == ['dealer'] * 3 + ['hand'] * 3
+    assert ('the median repeated call took 40 nanoseconds on the three dealer requests '
+            'and 50 nanoseconds on the three hands') in text
+    assert round(max(run['summary']['p99']['ns'] for run in warm)) == 90
+    assert 'at least 99 percent of the calls took 90 nanoseconds or less' in text
+    low, high = (pick(run['summary']['p50']['ns'] for run in cold) for pick in (min, max))
+    assert f'from {low / 1e3:.3g} microseconds to {high / 1e6:.3g} milliseconds' in text
+    assert 'One saved run on one desktop' in text
+    assert f'agree within {PLANS["warm"]["tolerance"]}' in text
+    assert 'include the two clock reads around each call' in text
+    assert '/blob/main/docs/compiled-core.md' in section
+    assert '/blob/main/docs/compiled-latency.json' in section
+
+
 if __name__ == '__main__':
     for each in PLANS:
         print(f'### {each}', *tables(each), '', sep='\n')
