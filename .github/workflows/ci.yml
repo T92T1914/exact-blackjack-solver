@@ -64,7 +64,7 @@ jobs:
   # of compiled_core/CMakeLists.txt and checks every value it gets from the
   # core against the Python reference in compiled_core/latency. On Windows the
   # Visual Studio generator builds Debug when no configuration is named, which
-  # is enough for the smoke plan.
+  # is enough for the smoke plan. A Release build then runs the machine plans.
   latency-harness:
     strategy:
       fail-fast: false
@@ -88,6 +88,27 @@ jobs:
         run: |
           harness=$(find build/latency -type f \( -name bj_latency -o -name bj_latency.exe \) | head -n 1)
           "$harness" --plan smoke
+      # The timing plans refuse a Debug build, so the machine plans get a Release one.
+      # These runs show that each plan works. A shared runner's times are no record.
+      - run: cmake --build build/latency --target bj_latency --config Release
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: Find the levels of the memory hierarchy, quickly
+        shell: bash
+        run: |
+          harness=build/latency/bj_latency
+          if [ -f build/latency/Release/bj_latency.exe ]; then
+            harness=build/latency/Release/bj_latency.exe
+          fi
+          echo "BJ_LATENCY_HARNESS=$harness" >> "$GITHUB_ENV"
+          "$harness" --plan cachelat --quick
+      - name: Planted curves and the quick machine plans
+        shell: bash
+        run: python -m pytest -q tests/test_latency_machine.py
 
   # The same target built with AddressSanitizer and UndefinedBehaviorSanitizer,
   # running the smoke plan, which calls every request the harness times. Any

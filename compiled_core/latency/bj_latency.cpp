@@ -21,18 +21,36 @@
 //   occupancy  the dealer cache filled with 1, 16 and 64 occupancy keys, then a
 //              lookup of one of them in a seeded random order.
 //
-// Each sample is one call: read the clock, call, pass the result's address to
-// a sink the compiler cannot see through, read the clock again. The result is
-// then compared with the reference outside the timed region, and any
-// difference above 1e-12 ends the run with exit code 1 and no results file.
-// So the compiler cannot drop the call, and a fast wrong answer fails.
+// Three more plans time parts of a warm lookup and ask the core for no value.
+// machine.hpp says how.
+//   cachelat   one load from each level of the memory hierarchy, from a chase
+//              through buffers of 4 KiB to 512 MiB. It fails when the curve has
+//              no plateau or only one, when it falls from one to the next, and
+//              when it is still climbing at the largest buffer.
+//   mutex      one lock and unlock of a mutex nothing else holds.
+//   scan       the core's hash of a key and its search along 1 to 64 kept
+//              entries, and what each further kept problem adds.
+// --quick takes fewer sizes and samples of these three, prints what it found and
+// needs no --output. It shows that a plan works, on a machine too busy for a
+// record. A curve still climbing at its end is then only reported.
+//   plateaus   no timing. The levels of the curve in a --curve file, found and
+//              refused the way cachelat does.
+//
+// Each sample of the core's plans is one call: read the clock, call, pass the
+// result's address to a sink the compiler cannot see through, read the clock
+// again. The result is then compared with the reference outside the timed
+// region, and any difference above 1e-12 ends the run with exit code 1 and no
+// results file. So the compiler cannot drop the call, and a fast wrong answer
+// fails.
 //
 // The timing plans refuse a build without NDEBUG, since an unoptimized build
 // times something else, and a counter that is not invariant, since its ticks
-// do not convert to seconds. The smoke plan runs on any build.
+// do not convert to seconds. A quick run only warns about the counter, because
+// some virtual machines hide that it is invariant. The smoke plan runs on any
+// build. It also walks a few chases and searches with no timing, to check that
+// each does what the machine plans say it does.
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -54,37 +72,15 @@
 #include "clock.hpp"
 #include "dealer.hpp"
 #include "kept.hpp"
+#include "machine.hpp"
+#include "plateaus.hpp"
 #include "player.hpp"
 #include "reference.hpp"
+#include "sink.hpp"
 
 namespace bjlatency {
 
 namespace {
-
-// --- the sink -----------------------------------------------------------------
-
-// A compiler barrier: no load or store moves across it. It emits no instruction.
-inline void barrier() {
-#if defined(__GNUC__) || defined(__clang__)
-  asm volatile("" ::: "memory");
-#else
-  std::atomic_signal_fence(std::memory_order_seq_cst);
-#endif
-}
-
-void* volatile g_escape = nullptr;
-
-// The result's address leaves through a volatile store before the second
-// clock read, so the result has to exist in memory by then.
-template <typename T>
-inline void escape(T* value) {
-#if defined(__GNUC__) || defined(__clang__)
-  asm volatile("" : : "r"(value) : "memory");
-#else
-  g_escape = value;
-  std::atomic_signal_fence(std::memory_order_seq_cst);
-#endif
-}
 
 // --- options --------------------------------------------------------------------
 
@@ -93,6 +89,8 @@ struct Options {
   std::string reference = BJ_LATENCY_REFERENCE;
   std::string output;
   std::string raw;
+  std::string curve;
+  bool quick = false;
   std::size_t samples = 1000000;
   std::size_t cold_samples = 20000;
   std::size_t cold_min_samples = 4000;
@@ -103,7 +101,10 @@ struct Options {
 const char* const kUsage =
     "usage: bj_latency --plan smoke|overhead|warm|cold|occupancy [--reference PATH]\n"
     "                  [--output PATH] [--raw DIR] [--samples N] [--cold-samples N]\n"
-    "                  [--cold-min-samples N] [--cold-seconds S] [--seed N]\n";
+    "                  [--cold-min-samples N] [--cold-seconds S] [--seed N]\n"
+    "       bj_latency --plan cachelat|mutex|scan [--quick] [--reference PATH]\n"
+    "                  [--output PATH] [--seed N]\n"
+    "       bj_latency --plan plateaus --curve PATH\n";
 
 // A command line the harness cannot read. It exits 2 and prints the usage.
 struct Usage : std::runtime_error {
@@ -139,10 +140,20 @@ double positive(const std::string& flag, const std::string& value) {
   throw Usage(flag + " needs a number above zero, not " + value);
 }
 
+bool is_machine_plan(const std::string& plan) {
+  return plan == "cachelat" || plan == "mutex" || plan == "scan";
+}
+
 Options parse(int argc, char** argv) {
   Options options;
+  std::vector<std::string> given;
   for (int i = 1; i < argc; ++i) {
     const std::string flag = argv[i];
+    given.push_back(flag);
+    if (flag == "--quick") {
+      options.quick = true;
+      continue;
+    }
     if (i + 1 >= argc) {
       throw Usage("missing a value after " + flag);
     }
@@ -155,6 +166,8 @@ Options parse(int argc, char** argv) {
       options.output = value;
     } else if (flag == "--raw") {
       options.raw = value;
+    } else if (flag == "--curve") {
+      options.curve = value;
     } else if (flag == "--samples") {
       options.samples = whole(flag, value);
     } else if (flag == "--cold-samples") {
@@ -169,9 +182,31 @@ Options parse(int argc, char** argv) {
       throw Usage("unknown option " + flag);
     }
   }
-  const std::vector<std::string> plans = {"smoke", "overhead", "warm", "cold", "occupancy"};
+  const std::vector<std::string> plans = {"smoke",    "overhead", "warm", "cold",    "occupancy",
+                                          "cachelat", "mutex",    "scan", "plateaus"};
   if (std::find(plans.begin(), plans.end(), options.plan) == plans.end()) {
-    throw Usage("--plan must be one of smoke, overhead, warm, cold, occupancy");
+    throw Usage(
+        "--plan must be one of smoke, overhead, warm, cold, occupancy, cachelat, mutex, scan, "
+        "plateaus");
+  }
+  if (options.quick && !is_machine_plan(options.plan)) {
+    throw Usage("--quick applies to cachelat, mutex and scan");
+  }
+  if (is_machine_plan(options.plan)) {
+    // Their counts are fixed, so a flag that would change one is refused.
+    for (const std::string& flag : given) {
+      if (flag != "--plan" && flag != "--quick" && flag != "--reference" && flag != "--output" &&
+          flag != "--seed") {
+        throw Usage(flag + " does not apply to " + options.plan);
+      }
+    }
+  }
+  if ((options.plan == "plateaus") == options.curve.empty()) {
+    throw Usage("--plan plateaus needs --curve, and no other plan takes one");
+  }
+  const bool timed = options.plan != "smoke" && options.plan != "plateaus";
+  if (timed && options.output.empty() && !options.quick) {
+    throw Usage("a timing plan needs --output");
   }
   if (options.samples == 0 || options.cold_samples == 0) {
     throw Usage("sample counts must be positive");
@@ -194,17 +229,6 @@ const auto kept_dealer = [](const Request& r) {
 
 const auto kept_hand = [](const Request& r) {
   return bjcore::kept_action_values(r.up, r.shoe, r.s17, r.total, r.soft);
-};
-
-// SplitMix64, written out so a seed gives the same order on every platform.
-struct SplitMix {
-  std::uint64_t state;
-  std::uint64_t next() {
-    std::uint64_t z = (state += 0x9e3779b97f4a7c15ULL);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-    return z ^ (z >> 31);
-  }
 };
 
 // --- one run of samples ---------------------------------------------------------
@@ -481,12 +505,9 @@ std::string cpu_name() {
 #endif
 }
 
-void write_results(const Options& options, double rate, std::uint64_t step,
-                   const Run& clock_run, const std::vector<Run>& runs) {
-  std::ofstream out(options.output, std::ios::binary);
-  if (!out) {
-    throw std::runtime_error("cannot write " + options.output);
-  }
+// The part every results file starts with, up to and with the overhead run.
+void write_header(std::ostream& out, const Options& options, double rate, std::uint64_t step,
+                  const Run& clock_run) {
   out << std::setprecision(17);
   out << "{\n \"schema\": 1,\n \"plan\": " << quoted(options.plan) << ",\n";
   out << " \"build\": {\"compiler\": " << quoted(BJ_COMPILER)
@@ -500,7 +521,24 @@ void write_results(const Options& options, double rate, std::uint64_t step,
   out << " \"tolerance\": " << kTolerance << ",\n \"seed\": " << options.seed << ",\n";
   out << " \"overhead\": {\"samples\": " << clock_run.ticks.size() << ", \"histogram\": ";
   write_histogram(out, clock_run.ticks);
-  out << "},\n \"runs\": [";
+  out << "}";
+}
+
+// Opens `options.output`, lets `write` fill it and checks that it was written.
+template <typename Write>
+void write_file(const Options& options, Write write) {
+  std::ofstream out(options.output, std::ios::binary);
+  if (!out) {
+    throw std::runtime_error("cannot write " + options.output);
+  }
+  write(out);
+  if (!out) {
+    throw std::runtime_error("writing " + options.output + " failed");
+  }
+}
+
+void write_runs(std::ostream& out, const std::vector<Run>& runs) {
+  out << ",\n \"runs\": [";
   for (std::size_t i = 0; i < runs.size(); ++i) {
     const Run& run = runs[i];
     out << (i ? ",\n" : "\n") << "  {\"request\": " << quoted(run.request)
@@ -512,9 +550,6 @@ void write_results(const Options& options, double rate, std::uint64_t step,
     out << "}";
   }
   out << "\n ]\n}\n";
-  if (!out) {
-    throw std::runtime_error("writing " + options.output + " failed");
-  }
 }
 
 void write_raw(const Options& options, const Run& run) {
@@ -541,7 +576,169 @@ void summarize(const Run& run, double rate) {
             << *std::max_element(run.ticks.begin(), run.ticks.end()) * ns << " ns\n";
 }
 
+// --- the machine plans ------------------------------------------------------------
+
+void write_ticks(std::ostream& out, const std::vector<std::uint64_t>& ticks) {
+  out << "[";
+  for (std::size_t i = 0; i < ticks.size(); ++i) {
+    out << (i ? ", " : "") << ticks[i];
+  }
+  out << "]";
+}
+
+void print_levels(const std::vector<CurvePoint>& curve, const std::vector<Level>& levels) {
+  std::cout << std::defaultfloat << std::setprecision(6);
+  const auto line = [&](const Stretch& stretch) {
+    std::cout << curve[stretch.first].bytes << " to " << curve[stretch.last].bytes << " bytes, "
+              << stretch.latency << " ns a load\n";
+  };
+  for (std::size_t i = 0; i < levels.size(); ++i) {
+    std::cout << "level " << i + 1 << ": ";
+    line(levels[i].flat);
+    for (const Stretch& stretch : levels[i].others) {
+      std::cout << "  also in level " << i + 1 << ": ";
+      line(stretch);
+    }
+  }
+}
+
+const char* const kStillClimbing =
+    "the latency curve is still climbing at its largest buffer, so its last level is no "
+    "load from memory";
+
+void print_singles(const std::string& what, const std::vector<std::uint64_t>& ticks, double rate) {
+  const double ns = 1e9 / rate;
+  std::cout << std::fixed << std::setprecision(1) << what << ", one at a time: n " << ticks.size()
+            << ", p50 " << percentile(ticks, 0.5) * ns << " ns, p99 "
+            << percentile(ticks, 0.99) * ns << " ns, clock reads included\n";
+}
+
+// Runs one machine plan, prints what it found and saves it where --output says.
+void machine_plan(const Options& options, const std::vector<Request>& requests, double rate,
+                  std::uint64_t step, const Run& clock_run) {
+  const Effort& effort = options.quick ? kQuick : kFull;
+  const auto header = [&](std::ostream& out) {
+    write_header(out, options, rate, step, clock_run);
+    out << ",\n \"quick\": " << (options.quick ? "true" : "false")
+        << ",\n \"fence\": " << quoted(fence_name());
+  };
+
+  if (options.plan == "cachelat") {
+    const std::vector<ChaseSize> sizes = chase_curve(effort, options.seed);
+    const std::vector<CurvePoint> curve = curve_of(sizes, effort.loads, rate);
+    // Printed before the levels are looked for, so a curve that fails can be read.
+    for (const CurvePoint& point : curve) {
+      std::cout << std::fixed << std::setprecision(2) << point.bytes << " bytes: " << point.latency
+                << " ns a load\n";
+    }
+    const std::vector<Level> levels = find_levels(curve);
+    if (!ends_flat(curve, levels)) {
+      if (!options.quick) {
+        throw Failure(kStillClimbing);
+      }
+      std::cout << kStillClimbing << "\n";
+    }
+    const std::vector<ChaseLevel> found = chase_levels(curve, levels, effort, options.seed);
+    print_levels(curve, levels);
+    for (const ChaseLevel& level : found) {
+      print_singles("loads from " + std::to_string(level.single_bytes) + " bytes", level.singles,
+                    rate);
+    }
+    if (!options.output.empty()) {
+      write_file(options, [&](std::ostream& out) {
+        header(out);
+        out << ",\n \"line_bytes\": 64,\n \"pages\": " << quoted(page_policy())
+            << ",\n \"loads\": " << effort.loads << ",\n \"curve\": [";
+        for (std::size_t i = 0; i < sizes.size(); ++i) {
+          out << (i ? ",\n" : "\n") << "  {\"bytes\": " << sizes[i].bytes << ", \"ticks\": ";
+          write_ticks(out, sizes[i].ticks);
+          out << ", \"ns_per_load\": " << curve[i].latency << "}";
+        }
+        out << "\n ],\n \"levels\": [";
+        for (std::size_t i = 0; i < found.size(); ++i) {
+          const ChaseLevel& level = found[i];
+          const auto stretch = [&](const Stretch& s) {
+            out << "\"from_bytes\": " << curve[s.first].bytes
+                << ", \"to_bytes\": " << curve[s.last].bytes
+                << ", \"ns_per_load\": " << s.latency;
+          };
+          out << (i ? ",\n" : "\n") << "  {";
+          stretch(level.level.flat);
+          out << ", \"others\": [";
+          for (std::size_t k = 0; k < level.level.others.size(); ++k) {
+            out << (k ? ", {" : "{");
+            stretch(level.level.others[k]);
+            out << "}";
+          }
+          out << "], \"single_bytes\": " << level.single_bytes
+              << ", \"samples\": " << level.singles.size() << ", \"histogram\": ";
+          write_histogram(out, level.singles);
+          out << "}";
+        }
+        out << "\n ]\n}\n";
+      });
+    }
+    return;
+  }
+
+  const bool scan = options.plan == "scan";
+  const std::vector<Step> steps =
+      scan ? scan_steps(group_of(requests, "occupancy"), effort, options.seed)
+           : mutex_steps(effort);
+  for (const Step& s : steps) {
+    std::string what = s.name;
+    if (s.kept) {
+      what += " kept " + std::to_string(s.kept) + " " + s.position;
+    }
+    std::cout << std::fixed << std::setprecision(2) << what << ": " << ns_per_step(s, rate)
+              << " ns a step, fence included\n";
+    if (!s.singles.empty()) {
+      print_singles(what, s.singles, rate);
+    }
+  }
+  const double slope = scan ? ns_per_kept(steps, rate) : 0.0;
+  const double random_slope = scan ? ns_per_kept_random(steps, rate) : 0.0;
+  if (scan) {
+    std::cout << std::fixed << std::setprecision(3) << "each further kept problem: " << slope
+              << " ns, or " << random_slope << " ns from the random searches\n";
+    if (!(slope > 0.0)) {
+      throw Failure("a longer search did not take longer");
+    }
+  }
+  if (!options.output.empty()) {
+    write_file(options, [&](std::ostream& out) {
+      header(out);
+      if (scan) {
+        out << ",\n \"entry_bytes\": " << kSearchEntryBytes
+            << ",\n \"ns_per_kept\": " << slope
+            << ",\n \"ns_per_kept_random\": " << random_slope;
+      }
+      out << ",\n \"steps\": [";
+      for (std::size_t i = 0; i < steps.size(); ++i) {
+        const Step& s = steps[i];
+        out << (i ? ",\n" : "\n") << "  {\"name\": " << quoted(s.name) << ", \"kept\": " << s.kept
+            << ", \"position\": " << quoted(s.position) << ", \"steps\": " << s.steps
+            << ", \"ns_per_step\": " << ns_per_step(s, rate) << ", \"batches\": ";
+        write_ticks(out, s.batches);
+        out << ", \"samples\": " << s.singles.size() << ", \"histogram\": ";
+        write_histogram(out, s.singles);
+        out << "}";
+      }
+      out << "\n ]\n}\n";
+    });
+  }
+}
+
 int main_plan(const Options& options) {
+  if (options.plan == "plateaus") {
+    const std::vector<CurvePoint> curve = read_curve(options.curve);
+    const std::vector<Level> levels = find_levels(curve);
+    print_levels(curve, levels);
+    if (!ends_flat(curve, levels)) {
+      throw Failure(kStillClimbing);
+    }
+    return 0;
+  }
   const std::vector<Request> requests = read_reference(options.reference);
 
   if (options.plan == "smoke") {
@@ -550,6 +747,8 @@ int main_plan(const Options& options) {
     std::cout << std::setprecision(3) << "smoke: " << requests.size() << " requests, "
               << checked << " values agree with Python within 1e-12, largest difference "
               << largest << "\n";
+    const std::size_t steps = check_machine_plans(group_of(requests, "occupancy"), options.seed);
+    std::cout << "smoke: " << steps << " chase lines and searches are where they should be\n";
     return 0;
   }
 
@@ -558,15 +757,25 @@ int main_plan(const Options& options) {
                 "Build with --config Release or CMAKE_BUILD_TYPE=Release");
 #endif
   if (!invariant_counter()) {
-    throw Refusal("the counter is not invariant, so its ticks are not timed");
-  }
-  if (options.output.empty()) {
-    throw Usage("a timing plan needs --output");
+    if (!options.quick) {
+      throw Refusal("the counter is not invariant, so its ticks are not timed");
+    }
+    std::cout << "the counter does not say it is invariant, so these times are rough\n";
   }
 
   const double rate = ticks_per_second();
   const std::uint64_t step = smallest_advance();
   const Run clock_run = overhead(std::max<std::size_t>(options.samples, 1000000));
+  if (is_machine_plan(options.plan)) {
+    std::cout << std::fixed << std::setprecision(1) << "clock: " << rate / 1e6
+              << " MHz, smallest advance " << step << " ticks, " << step * 1e9 / rate << " ns\n";
+    summarize(clock_run, rate);
+    machine_plan(options, requests, rate, step, clock_run);
+    if (!options.output.empty()) {
+      std::cout << "saved " << options.output << "\n";
+    }
+    return 0;
+  }
   std::vector<Run> runs;
   if (options.plan == "warm") {
     runs = warm(requests, options);
@@ -581,7 +790,10 @@ int main_plan(const Options& options) {
   for (const Run& run : runs) {
     summarize(run, rate);
   }
-  write_results(options, rate, step, clock_run, runs);
+  write_file(options, [&](std::ostream& out) {
+    write_header(out, options, rate, step, clock_run);
+    write_runs(out, runs);
+  });
   if (!options.raw.empty()) {
     write_raw(options, clock_run);
     for (const Run& run : runs) {

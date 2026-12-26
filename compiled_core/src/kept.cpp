@@ -5,65 +5,14 @@
 #include <utility>
 #include <vector>
 
+#include "kept_search.hpp"
+
 namespace bjcore {
 
 // A full cache replaces the entry at the front of its scan, so it needs one.
 static_assert(kKeptEntries > 0, "each cache must keep at least one object");
 
 namespace {
-
-struct DealerKey {
-  int up;
-  bool s17;
-  Counts shoe;
-
-  bool operator==(const DealerKey& other) const {
-    return up == other.up && s17 == other.s17 && shoe == other.shoe;
-  }
-};
-
-struct HandKey {
-  int up;
-  bool s17;
-  int total;
-  bool soft;
-  Counts shoe;
-
-  bool operator==(const HandKey& other) const {
-    return up == other.up && s17 == other.s17 && total == other.total && soft == other.soft &&
-           shoe == other.shoe;
-  }
-};
-
-// FNV-1a over 64 bit words. The hash only rules entries out quickly. A match
-// still compares the whole key.
-std::uint64_t mix(std::uint64_t hash, std::uint64_t word) {
-  hash ^= word;
-  return hash * 0x100000001b3ULL;
-}
-
-std::uint64_t mix_counts(std::uint64_t hash, const Counts& shoe) {
-  for (const std::int64_t count : shoe) {
-    hash = mix(hash, static_cast<std::uint64_t>(count));
-  }
-  return hash;
-}
-
-constexpr std::uint64_t kHashStart = 0xcbf29ce484222325ULL;
-
-std::uint64_t hash_of(const DealerKey& key) {
-  std::uint64_t hash = mix(kHashStart, static_cast<std::uint64_t>(key.up));
-  hash = mix(hash, key.s17 ? 1 : 0);
-  return mix_counts(hash, key.shoe);
-}
-
-std::uint64_t hash_of(const HandKey& key) {
-  std::uint64_t hash = mix(kHashStart, static_cast<std::uint64_t>(key.up));
-  hash = mix(hash, key.s17 ? 1 : 0);
-  hash = mix(hash, static_cast<std::uint64_t>(key.total));
-  hash = mix(hash, key.soft ? 1 : 0);
-  return mix_counts(hash, key.shoe);
-}
 
 // At most `capacity` objects, found by a scan of a fixed array, which for 64
 // entries costs less than the call that reaches it. The slots are reserved up
@@ -81,12 +30,10 @@ class KeptTables {
     const std::lock_guard<std::mutex> lock(mutex_);
     const std::uint64_t hash = hash_of(key);
     ++clock_;
-    for (Entry& entry : entries_) {
-      if (entry.hash == hash && entry.key == key) {
-        ++hits_;
-        entry.last_used = clock_;
-        return use(*entry.value);
-      }
+    if (Entry* entry = find_kept(entries_.data(), entries_.size(), hash, key)) {
+      ++hits_;
+      entry->last_used = clock_;
+      return use(*entry->value);
     }
     ++misses_;
     std::unique_ptr<Value> value = make();
@@ -124,12 +71,7 @@ class KeptTables {
   }
 
  private:
-  struct Entry {
-    Key key;
-    std::uint64_t hash;
-    std::uint64_t last_used;
-    std::unique_ptr<Value> value;
-  };
+  using Entry = KeptEntry<Key, Value>;
 
   std::size_t capacity_;
   std::vector<Entry> entries_;

@@ -14,6 +14,15 @@ reports is `bj.__version__`.
   warm and two cold runs of each build, saved in
   `docs/compiled-latency-size-*.json`. The directions were mixed and the module
   keeps the flag.
+* Three plans in `bj_latency` that time parts of a warm lookup. `cachelat`
+  follows pointers in a random order through buffers of 4 KiB to 512 MiB and
+  reports one load latency for each level of the memory hierarchy it finds. It
+  fails when the curve has no plateau or only one, when it falls from one to the
+  next, and when it is still climbing at the largest buffer. `mutex` times one
+  lock and unlock of a mutex nothing else holds. `scan` times the core's hash of
+  a key and its search along 1 to 64 kept entries. `--quick` runs a short version
+  of each. CI runs those on Linux and Windows, along with curves planted to pass
+  and to fail. The repository holds no recorded run of these plans yet.
 
 ## [0.3.0], 2026-12-24
 
