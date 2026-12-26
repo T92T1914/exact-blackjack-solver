@@ -7,9 +7,10 @@
 //
 // A stretch is flat when its largest latency is at most kFlat times its
 // smallest, it covers at least a factor of kSpan in size and it holds at least
-// three points. The longest flat stretch is taken first, then the next longest
-// that shares no point with it, and so on. Its latency is the median over its
-// points.
+// three points. The longest one that reaches the largest buffer is taken first.
+// Memory climbs a little too, and a longer stretch that stopped just short of the
+// end would make a flat end look like a climbing one. Then comes the longest of the
+// points left over, and so on. A stretch's latency is the median over its points.
 //
 // From the smallest buffer up, a stretch less than kApart times as slow as the
 // level before it belongs to that level. The address translation of a large
