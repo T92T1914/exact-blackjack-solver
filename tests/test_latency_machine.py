@@ -4,7 +4,8 @@
 plant curves whose levels are known, have the harness read them with
 `--plan plateaus`, and check what it finds and what it refuses. They then run the
 quick `cachelat`, `mutex`, `scan` and `level` plans and check the shape of what each
-one saves. Of the times themselves they ask only that `cachelat` finds two levels and
+one saves. Of the times themselves they ask only that `cachelat` and `level` find two
+levels, that a load takes longer after the longest walk than after the shortest, and
 that a longer search takes longer.
 
 They need a Release build of the harness, named by `BJ_LATENCY_HARNESS`, and are
@@ -19,6 +20,7 @@ With the Visual Studio generator the binary is in `build/latency/Release`.
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import re
@@ -198,6 +200,12 @@ def test_a_command_the_harness_cannot_use_exits_two_with_the_usage(args):
     assert 'usage: bj_latency' in done.stderr
 
 
+def middle(histogram: list[list[int]]) -> int:
+    """The nearest rank median of [ticks, count] pairs, as the harness takes it."""
+    ticks = sorted(t for t, n in histogram for _ in range(n))
+    return ticks[math.ceil(len(ticks) / 2) - 1]
+
+
 def quick(plan: str, tmp_path: Path) -> tuple[dict, str]:
     path = tmp_path / f'{plan}.json'
     done = run('--plan', plan, '--quick', '--output', str(path))
@@ -276,9 +284,17 @@ def test_the_quick_level_plan_checks_every_cell_and_times_none(tmp_path):
     # the smallest one.
     walks = [SMALLEST] + [level['single_bytes'] for level in data['levels'][1:]]
     assert [probe['walk_bytes'] for probe in data['probes']] == walks
+    rate = data['clock']['ticks_per_second']
     for probe in data['probes']:
-        assert 50 <= probe['samples'] <= 200
-        assert sum(n for _, n in probe['histogram']) == probe['samples']
+        assert probe['samples'] == sum(n for _, n in probe['histogram']) == 101
+        ticks = middle(probe['histogram']) - middle(data['overhead']['histogram'])
+        assert probe['ns_per_load'] == pytest.approx(ticks * 1e9 / rate / probe['loads'])
+        gaps = [abs(math.log(max(probe['ns_per_load'], 1e-3) / level['ns_per_load']))
+                for level in data['levels']]
+        assert probe['nearest_level'] == gaps.index(min(gaps)) + 1
+    # A walk that read nothing would leave every probe in the first level.
+    assert data['probes'][-1]['ns_per_load'] > 2 * data['probes'][0]['ns_per_load']
+    assert data['probes'][-1]['nearest_level'] > 1
 
     cells = [(run['level'], run['kept']) for run in data['runs']]
     assert cells == [(level, kept) for level in range(1, count + 1) for kept in (1, 16, 64)]
@@ -288,7 +304,7 @@ def test_the_quick_level_plan_checks_every_cell_and_times_none(tmp_path):
         assert cell['values_checked'] == 7 * (cell['kept'] + 2 * 50)
         assert 0 <= cell['largest_difference'] <= 1e-12
         assert cell['samples'] == 0 and cell['histogram'] == []
-    assert printed.count('values agree, no lookup timed') == len(cells)
+    assert printed.count('values agree, lookups not timed') == len(cells)
 
 
 def test_a_quick_plan_needs_no_file(tmp_path):

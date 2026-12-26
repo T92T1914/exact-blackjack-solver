@@ -9,8 +9,9 @@
 // Plans:
 //   smoke      no timing. Every request in the reference file, cold, warm and
 //              through an object nothing keeps, then all 64 occupancy keys kept
-//              at once and asked in a seeded order. Every value is compared
-//              with Python's.
+//              at once and asked in a seeded order, then lookups of those keys
+//              after reads of 4 KiB and 1 MiB. Every value is compared with
+//              Python's.
 //   overhead   the clock alone: two reads with nothing between them.
 //   warm       each named request, made once untimed, then timed on repeat.
 //   cold       each named request with everything kept cleared before each
@@ -38,11 +39,13 @@
 //   level      the lookup of the occupancy plan with what it reads left in each
 //              level of the memory hierarchy. It finds the levels as cachelat
 //              does. Before each sample it makes the same lookup untimed, then
-//              reads a buffer as long as the chase that found the level, which
-//              pushes the lookup's tables down to that level. A line of its own
-//              shows where the buffer really leaves things, and a full run fails
-//              where that is not the level. With --quick it times no lookup and
-//              only checks the values.
+//              reads a buffer, which pushes what the lookup read down to that
+//              level. The buffer is 4 KiB for the first level. For any other it
+//              has the size cachelat times single loads from. A short chase of
+//              its own shows where each buffer really leaves things, and a full
+//              run fails where that is not the level, before it times a lookup.
+//              With --quick it does not time a lookup and only checks the
+//              values. machine.hpp says what else the buffer pushes out.
 //
 // Each sample of the core's plans is one call: read the clock, call, pass the
 // result's address to a sink the compiler cannot see through, read the clock
@@ -761,41 +764,59 @@ void write_hierarchy(std::ostream& out, const Hierarchy& found) {
   out << "\n ]";
 }
 
-// The lookups of the level plan, after the probe has shown that each walk leaves a
-// line where the chase says it does.
+// One level of the level plan: the walk that forces it and where that leaves things.
+struct Placement {
+  EvictionBuffer eviction;
+  std::vector<std::uint64_t> ticks;  // one probe to a sample
+  double latency;                    // nanoseconds for one load of the probe
+  std::size_t nearest;               // counted from 1, like the levels
+};
+
+// The lookups of the level plan, after the probe has shown where each walk leaves a
+// line. Every level is probed before any lookup is timed, so a walk that misses its
+// level ends a full run while no lookup has a time yet.
 void level_plan(const Options& options, const std::vector<Request>& requests,
-                const Effort& effort, double rate, std::uint64_t step,
+                const Effort& effort, double rate, const Run& clock_run,
                 const std::function<void(std::ostream&)>& header) {
   const std::vector<const Request*> keys = group_of(requests, "occupancy");
   const Hierarchy found = find_hierarchy(options, effort, rate);
-  std::vector<std::vector<std::uint64_t>> probes;
-  std::vector<Run> runs;
+  const double clock_ticks = static_cast<double>(percentile(clock_run.ticks, 0.5));
+  std::vector<Placement> placements;
+  std::string missed;
   for (std::size_t i = 0; i < found.levels.size(); ++i) {
-    // A walk through the smallest buffer leaves the tables in the first level, and
-    // is there so every level is reached the same way.
+    // The smallest walk leaves what was read in the first level. It is there so
+    // every level is reached the same way.
     const std::uint64_t bytes = i ? found.levels[i].single_bytes : kSmallestChase;
-    const EvictionBuffer eviction(bytes);
-    probes.push_back(time_probe(eviction, effort));
-    print_singles("level " + std::to_string(i + 1) + " after a walk of " + std::to_string(bytes) +
-                      " bytes, the probe",
-                  probes.back(), rate);
-    const double chased = static_cast<double>(percentile(found.levels[i].singles, 0.5));
-    const double probed = static_cast<double>(percentile(probes.back(), 0.5));
-    if (std::fabs(probed - chased) > std::max(0.25 * chased, 2.0 * static_cast<double>(step))) {
-      const std::string where = "the walk for level " + std::to_string(i + 1) +
-                                " leaves a line somewhere else than the chase found it";
-      if (!options.quick) {
-        throw Failure(where);
-      }
-      std::cout << where << "\n";
+    EvictionBuffer eviction(bytes);
+    std::vector<std::uint64_t> ticks = time_probe(eviction, effort, options.seed);
+    const double latency = (static_cast<double>(percentile(ticks, 0.5)) - clock_ticks) * 1e9 /
+                           rate / static_cast<double>(kProbeLoads);
+    const std::size_t nearest = nearest_level(found.levels, latency) + 1;
+    std::cout << std::fixed << std::setprecision(2) << "after a walk of " << bytes << " bytes: "
+              << latency << " ns a load, nearest to level " << nearest << "\n";
+    if (nearest != i + 1) {
+      missed += (missed.empty() ? "" : "\n") + std::string("the walk for level ") +
+                std::to_string(i + 1) + " leaves its lines in level " + std::to_string(nearest);
     }
+    placements.push_back(Placement{std::move(eviction), std::move(ticks), latency, nearest});
+  }
+  if (!missed.empty()) {
+    if (!options.quick) {
+      throw Failure(missed);
+    }
+    std::cout << missed << "\n";
+  }
+
+  std::vector<Run> runs;
+  for (std::size_t i = 0; i < placements.size(); ++i) {
+    const EvictionBuffer& eviction = placements[i].eviction;
     for (const std::size_t kept : kKeptCounts) {
       runs.push_back(
           placed_lookups(keys, kept, i + 1, eviction, effort, !options.quick, options.seed));
       const Run& run = runs.back();
       if (options.quick) {
         std::cout << "level " << run.level << " kept " << run.kept << ": " << run.values_checked
-                  << " values agree, no lookup timed\n";
+                  << " values agree, lookups not timed\n";
       } else {
         summarize(run, rate);
       }
@@ -806,11 +827,14 @@ void level_plan(const Options& options, const std::vector<Request>& requests,
       header(out);
       write_hierarchy(out, found);
       out << ",\n \"probes\": [";
-      for (std::size_t i = 0; i < probes.size(); ++i) {
+      for (std::size_t i = 0; i < placements.size(); ++i) {
+        const Placement& placed = placements[i];
         out << (i ? ",\n" : "\n") << "  {\"level\": " << i + 1
-            << ", \"walk_bytes\": " << runs[i * kKeptCounts.size()].walk_bytes
-            << ", \"samples\": " << probes[i].size() << ", \"histogram\": ";
-        write_histogram(out, probes[i]);
+            << ", \"walk_bytes\": " << placed.eviction.bytes() << ", \"loads\": " << kProbeLoads
+            << ", \"ns_per_load\": " << placed.latency
+            << ", \"nearest_level\": " << placed.nearest
+            << ", \"samples\": " << placed.ticks.size() << ", \"histogram\": ";
+        write_histogram(out, placed.ticks);
         out << "}";
       }
       out << "\n ]";
@@ -830,7 +854,7 @@ void machine_plan(const Options& options, const std::vector<Request>& requests, 
   };
 
   if (options.plan == "level") {
-    level_plan(options, requests, effort, rate, step, header);
+    level_plan(options, requests, effort, rate, clock_run, header);
     return;
   }
   if (options.plan == "cachelat") {

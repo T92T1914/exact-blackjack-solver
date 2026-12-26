@@ -1,12 +1,13 @@
 #include "machine.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
+#include <limits>
 #include <mutex>
 #include <new>
 #include <numeric>
 #include <stdexcept>
+#include <utility>
 
 #if defined(__linux__)
 #include <sys/mman.h>
@@ -22,6 +23,8 @@ namespace {
 
 constexpr std::size_t kLineBytes = 64;
 constexpr std::size_t kPageBytes = 4096;
+// The probe draws its lines from eight pages.
+constexpr std::size_t kProbeLines = 8 * kPageBytes / kLineBytes;
 
 struct alignas(kLineBytes) Line {
   Line* next;
@@ -39,7 +42,7 @@ std::uint64_t median(std::vector<std::uint64_t> values) {
 // False once the system has refused to keep a buffer off large pages.
 static bool g_large_pages_declined = true;
 
-// Memory for one chase, page aligned.
+// Page aligned memory for a chase, a walk or a probe.
 class Buffer {
  public:
   explicit Buffer(std::uint64_t bytes)
@@ -66,13 +69,13 @@ class Buffer {
 
 namespace {
 
-// Links the first `count` lines of the buffer into one cycle in a random order and
-// returns its first line. The links are written in the order the chase follows
-// them, so the line it starts from is the one touched longest ago.
-Line* link_chase(const Buffer& buffer, std::size_t count, SplitMix& draw) {
-  std::vector<std::uint32_t> order(count);
+// Draws `count` of the buffer's first `among` lines, links them into one cycle in a
+// random order and returns its first line. The links are written in the order the
+// chase follows them, so the line it starts from is the one touched longest ago.
+Line* link_chase(const Buffer& buffer, std::size_t among, std::size_t count, SplitMix& draw) {
+  std::vector<std::uint32_t> order(among);
   std::iota(order.begin(), order.end(), std::uint32_t{0});
-  for (std::size_t i = count - 1; i > 0; --i) {
+  for (std::size_t i = among - 1; i > 0; --i) {
     std::swap(order[i], order[draw.next() % (i + 1)]);
   }
   for (std::size_t i = 0; i < count; ++i) {
@@ -80,6 +83,11 @@ Line* link_chase(const Buffer& buffer, std::size_t count, SplitMix& draw) {
         Line{buffer.line(order[i + 1 == count ? 0 : i + 1])};
   }
   return buffer.line(order[0]);
+}
+
+// The same with every one of the first `count` lines in the cycle.
+Line* link_chase(const Buffer& buffer, std::size_t count, SplitMix& draw) {
+  return link_chase(buffer, count, count, draw);
 }
 
 // Follows `loads` pointers, a multiple of 16.
@@ -249,34 +257,42 @@ void EvictionBuffer::walk() const {
   }
 }
 
-std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effort& effort) {
-  // The second line is on a page the walk never reads.
-  const Buffer own(kPageBytes);
-  Line* const probe = ::new (static_cast<void*>(own.line(1))) Line{nullptr};
-  // From here on the compiler has to load the line instead of remembering it.
-  escape(probe);
-  std::vector<std::uint64_t> ticks;
-  ticks.reserve(effort.placed);
-  const auto started = std::chrono::steady_clock::now();
-  while (ticks.size() < effort.placed) {
-    Line* found = probe->next;
-    escape(&found);
+std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effort& effort,
+                                      std::uint64_t seed) {
+  const Buffer own(kProbeLines * kLineBytes);
+  SplitMix draw{seed ^ eviction.bytes()};
+  Line* at = link_chase(own, kProbeLines, kProbeLoads, draw);
+  std::vector<std::uint64_t> ticks(effort.batches, 0);
+  for (std::uint64_t& t : ticks) {
+    at = chase(at, kProbeLoads);
+    escape(at);
     eviction.walk();
     barrier();
     const std::uint64_t start = now();
     barrier();
-    found = probe->next;
-    escape(&found);
+    at = chase(at, kProbeLoads);
+    escape(at);
     const std::uint64_t stop = now();
     barrier();
-    ticks.push_back(stop - start);
-    if (ticks.size() >= effort.placed_least &&
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() >
-            effort.placed_seconds) {
-      break;
-    }
+    t = stop - start;
   }
   return ticks;
+}
+
+std::size_t nearest_level(const std::vector<ChaseLevel>& levels, double latency) {
+  // The clock's own cost can come out above a very short probe.
+  const double least = 1e-3;
+  std::size_t nearest = 0;
+  double smallest = std::numeric_limits<double>::infinity();
+  for (std::size_t i = 0; i < levels.size(); ++i) {
+    const double gap =
+        std::fabs(std::log(std::max(latency, least) / levels[i].level.flat.latency));
+    if (gap < smallest) {
+      smallest = gap;
+      nearest = i;
+    }
+  }
+  return nearest;
 }
 
 // --- steps --------------------------------------------------------------------------
@@ -405,16 +421,18 @@ double ns_per_kept_random(const std::vector<Step>& steps, double ticks_per_secon
 std::size_t check_machine_plans(const std::vector<const Request*>& keys, std::uint64_t seed) {
   std::size_t checked = 0;
   SplitMix draw{seed};
-  for (const std::uint64_t bytes :
-       {kSmallestChase, kSmallestChase * 3, std::uint64_t{1} << 20, std::uint64_t{5} << 20}) {
-    const std::size_t count = static_cast<std::size_t>(bytes / kLineBytes);
-    const Buffer buffer(bytes);
-    Line* const start = link_chase(buffer, count, draw);
-    std::vector<bool> seen(count, false);
+  // Lines in the buffer, and how many of them the chase visits. The last pair is
+  // the probe's.
+  const std::pair<std::size_t, std::size_t> chases[] = {
+      {64, 64}, {192, 192}, {16384, 16384}, {81920, 81920}, {kProbeLines, kProbeLoads}};
+  for (const auto& [among, count] : chases) {
+    const Buffer buffer(among * kLineBytes);
+    Line* const start = link_chase(buffer, among, count, draw);
+    std::vector<bool> seen(among, false);
     Line* at = start;
     for (std::size_t i = 0; i < count; ++i) {
       const std::size_t index = static_cast<std::size_t>(at - buffer.line(0));
-      if (index >= count || seen[index]) {
+      if (index >= among || seen[index]) {
         throw std::runtime_error("a chase came back to a line before it saw every line");
       }
       seen[index] = true;
@@ -424,6 +442,11 @@ std::size_t check_machine_plans(const std::vector<const Request*>& keys, std::ui
       throw std::runtime_error("a chase does not close where it began");
     }
     checked += count;
+  }
+
+  // Runs the walk and the probe and ignores their times.
+  if (time_probe(EvictionBuffer(kSmallestChase), kQuick, seed).size() != kQuick.batches) {
+    throw std::runtime_error("the probe took the wrong number of samples");
   }
 
   Kept held(keys);

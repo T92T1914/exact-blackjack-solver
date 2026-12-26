@@ -49,7 +49,7 @@ struct Effort {
   std::size_t batches;
   std::uint64_t steps;  // in one batch
   std::size_t samples;  // timed one at a time
-  // Each cell and each probe of the level plan stops at `placed`, or once
+  // Each cell of the level plan stops at `placed` lookups, or once
   // `placed_seconds` have passed and it holds `placed_least`.
   std::size_t placed;
   double placed_seconds;
@@ -103,19 +103,24 @@ class Buffer;
 // a buffer of its own after it. A chase through a buffer of some size finds each
 // line where it was left after that many bytes of other lines were read. So a walk
 // as long as the chase that found a level leaves whatever was read before it in
-// that level. The walk goes in address order, which is far quicker than a chase,
-// and time_probe checks that it does what the chase says.
+// that level. The walk goes in address order, which is quicker than a chase, and
+// time_probe shows where it really leaves things.
 //
-// A level below the first is shared by data and code, so the walk also pushes out
-// code that has not run since.
+// The walk pushes out more than the kept entry and answer a lookup reads. Below the
+// first level it takes these along, and a predicted time has to count them:
+//   * the code of the lookup, the mutex and the clock, which shares those levels
+//   * the address translations of the pages a lookup reads, so after a long walk a
+//     load can wait for a translation from memory before it waits for its data
+//   * the stack below the caller, where the lookup writes. Only the caller's own key
+//     is read again before the clock starts.
 class EvictionBuffer {
  public:
   explicit EvictionBuffer(std::uint64_t bytes);
   ~EvictionBuffer();
   EvictionBuffer(EvictionBuffer&&) noexcept;
 
-  // Reads every line once, then waits about a microsecond on x86-64 so the last
-  // lines the processor fetched ahead have arrived.
+  // Reads every line once, then runs 256 fences to give the last lines the
+  // processor fetched ahead time to arrive.
   void walk() const;
 
   std::uint64_t bytes() const { return bytes_; }
@@ -125,9 +130,18 @@ class EvictionBuffer {
   std::unique_ptr<Buffer> buffer_;
 };
 
-// Reads one line, walks, then times one load of that line, over and over. The
-// ticks say which level the walk leaves a line in.
-std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effort& effort);
+// The loads in one probe. The clock on the target advances 10 ns at a time, too
+// coarse to tell one load from the first level from one from the second.
+constexpr std::uint64_t kProbeLoads = 64;
+
+// Chases once through kProbeLoads lines spread over eight pages the walk never
+// reads, walks, then times the same chase, `effort.batches` times over. The time
+// for one load says which level the walk leaves a line in.
+std::vector<std::uint64_t> time_probe(const EvictionBuffer& eviction, const Effort& effort,
+                                      std::uint64_t seed);
+
+// The index of the level whose latency is nearest to `latency` as a ratio.
+std::size_t nearest_level(const std::vector<ChaseLevel>& levels, double latency);
 
 // --- steps --------------------------------------------------------------------------
 
@@ -169,8 +183,9 @@ double ns_per_kept_random(const std::vector<Step>& steps, double ticks_per_secon
 // --- checks with no timing ------------------------------------------------------------
 
 // Walks chases of several sizes and throws std::runtime_error unless each visits
-// every line of its buffer once and ends where it began. Then searches for every
-// key among 1 to 64 entries and throws unless each is found where it was put.
+// as many different lines as it should and ends where it began. Runs the walk and
+// the probe of the level plan. Then searches for every key among 1 to 64 entries and
+// throws unless each is found where it was put.
 // Returns how many lines and searches it checked.
 std::size_t check_machine_plans(const std::vector<const Request*>& keys, std::uint64_t seed);
 
