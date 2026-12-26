@@ -58,8 +58,8 @@
 // times something else, and a counter that is not invariant, since its ticks
 // do not convert to seconds. A quick run only warns about the counter, because
 // some virtual machines hide that it is invariant. The smoke plan runs on any
-// build. It also walks a few chases and searches and reports no time for them, to check that
-// each does what the machine plans say it does.
+// build. It also walks a few chases and searches, to check that each does what
+// the machine plans say it does, and reports no time for them.
 #include <algorithm>
 #include <array>
 #include <chrono>
