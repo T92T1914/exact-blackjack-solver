@@ -8,6 +8,10 @@ reports is `bj.__version__`.
 ## [Unreleased]
 
 ### Added
+* `docs/latency-model.md`, a model of the warm dealer lookup with a predicted
+  median and 99th percentile for each memory level at 1, 16 and 64 kept
+  problems, written before the level plan timed any lookup. Its three
+  calibration runs are saved in `docs/latency-calibration-*.json`.
 * A short section on the project site about the C++ core and the native harness,
   with links to `docs/compiled-core.md` and the saved run. A test ties each of
   its timings to `docs/compiled-latency.json`.
