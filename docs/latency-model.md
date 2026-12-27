@@ -38,9 +38,11 @@ The empty step is the fence that separates the steps of a batch. The loads are
 load to use latency inside a dependent chain, not the latency of an isolated
 instruction.
 
-The third level cache of this processor holds 96 MiB, but the load curve stays
-near its third level latency only up to about 40 MB and reaches memory latency
-from about 56 MB. The cause is not known.
+S(k) is the search that ends at a random one of the k kept entries.
+
+The third level cache of this processor holds 96 MiB, but the load curve rises
+from about 13 ns at 4 MB to about 26 ns at 40 MB and about 86 ns at 56 MB. The
+cause is not known.
 
 ## Median
 
@@ -81,14 +83,21 @@ is a multiple of about 10 ns, and an error smaller than that is not resolved.
 
 ## What the model leaves out
 
-1. Hardware prefetchers, which can hide the cost of reading entries in order.
-2. Loads and other work that overlap. The batches put a fence between steps and
+1. The other entry lines. The search was timed with every entry in the first
+   level, and the model charges one load for the whole array. Reading further
+   entries from a lower level is not counted, and hardware prefetchers may hide
+   part of that cost.
+2. The copy of the kept answer, which was not timed.
+3. Loads and other work that overlap. The batches put a fence between steps and
    a lookup does not, so the sum of the parts can be too high.
-3. Address translation. After a long walk a load can wait for a translation
-   before it waits for its data.
-4. Code and stack. A walk past the second level also pushes out the code of the
+4. Address translation after a long walk. L(level) includes the translation cost
+   of the chase that measured it, and a lookup whose pages have all been pushed
+   out can pay more.
+5. Stack and code. A walk past the first level can push out the stack the lookup
+   writes to. A walk past the second level also pushes out the code of the
    lookup, the mutex and the clock.
-5. Clock changes of the processor during a run.
+6. Clock changes of the processor during a run.
 
-Items 3 and 4 add time that the model does not count, so the third level and
-memory cells are expected to measure above their predictions.
+Items 1, 2, 4 and 5 are costs the model does not count, so the cells past the
+first level can measure above their predictions, the third level and memory
+cells most.
