@@ -302,17 +302,15 @@ It is not an exact joint split optimum or a guarantee about play outcomes.
 
 ## Why composition dependent, and why it is not a table
 
-A total based strategy chart combines hands that can leave different cards
-in the shoe. Under the default rules, two unsplit hands totaling 16 against a
-dealer ten can therefore have different best actions. The solver values the
-available actions from the remaining card counts, so that difference is not
-hidden behind the total. The generated
-chart is a summary of those calculations under the selected rules.
+10 + 6 and 8 + 5 + 3 both total 16 against a dealer ten. Under the default
+rules the solver hits the first and stands on the second, while a chart indexed
+by total gives both one answer. The solver values each action from the cards
+left in the shoe, and the generated chart summarizes those calculations under
+the selected rules.
 
 For 10 + 6 against a dealer ten, hitting leads the next available action by
 0.0063 units under the default rules. For ace + 7 against a three, doubling
-has an expected value of +0.1793 units. These are values for particular
-hands. A favorable hand does not make the game profitable overall. The tool
+has an expected value of +0.1793 units. The tool
 prints the margin between available actions alongside each recommendation.
 
 ## How it works
@@ -356,7 +354,7 @@ flowchart TD
     DD --> O["outcome per unit staked: +1 win, 0 push, −1 loss<br/>(×2 when doubled, and a natural is paid 3:2 before any of this)"]
 ```
 
-Three details carry most of the weight, and each has a test with its name on it:
+Each of these three details has a test named for it:
 
 * Every draw comes out of the actual remaining shoe. A three card 8,5,3
   against a ten stands, while a two card T,6, the same hard 16, hits,
@@ -568,7 +566,7 @@ Legend: **H** hit. **S** stand. **D** double, else hit. **Ds** double, else stan
 
 </details>
 
-Two rows look different from a printed chart, for honest reasons. The solver
+Two rows differ from a printed chart. The solver
 derives a hard 4, which only exists as a pair of twos that could not be split,
 so it prints "4-8" where a chart prints "5-8". And a two card hard 21 needs an
 ace, which makes it a natural, so there is nothing to derive above 20 and the
@@ -635,8 +633,6 @@ separate from this command. Current results are available in the linked CI run.
   Callers are responsible for its card counts. There is no automatic tracking
   across hands, account connection or live table integration.
 * It sees only what a player sees. The dealer's hole card is never an input.
-  A solver allowed to read it would be trivial and useless. Every hard problem
-  here exists because it is restricted to legitimate information.
 * Split values in the ordinary interface are approximations. For two hands
   with no resplit on the six deck table, the default was compared with the two
   hand common shoe value in all 100 pair and upcard cells. The default is never
@@ -711,7 +707,7 @@ Problems and useful comparisons can be reported by [opening an issue](https://gi
 
 ## Engineering skills in this project
 
-The project covers dynamic programming, state representation and independent verification. A reader can inspect a result, reproduce it and see where the supported model stops.
+The project covers dynamic programming, state representation and independent verification.
 
 - State and caching. Follow the composition dependent calculation and memoized states. [Inspect the work](README.md#how-it-works).
 - Independent checks. Read how exact calculations and simulation are compared. [Inspect the work](README.md#what-is-verified-and-how).
