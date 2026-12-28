@@ -8,6 +8,11 @@ reports is `bj.__version__`.
 ## [Unreleased]
 
 ### Added
+* `tools/latency_model.py`, which sets the predictions of
+  `docs/latency-model.md` beside a saved run of the level plan, with an interval
+  for each measured percentile from a block bootstrap, and checks the file it
+  writes. The level plan now saves each cell in 32 consecutive blocks for that.
+  The repository holds no recorded level run yet.
 * `docs/latency-model.md`, a model of the warm dealer lookup with a predicted
   median and 99th percentile for each memory level at 1, 16 and 64 kept
   problems, written before the level plan timed any lookup. Its three

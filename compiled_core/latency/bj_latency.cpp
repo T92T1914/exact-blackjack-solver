@@ -617,6 +617,23 @@ void write_file(const Options& options, Write write) {
   }
 }
 
+// How many consecutive blocks a level run is also saved in. A histogram of all the
+// samples loses their order, and neighbouring lookups are not independent, so the
+// intervals of tools/latency_model.py resample whole blocks.
+constexpr std::size_t kBlocks = 32;
+
+void write_blocks(std::ostream& out, const std::vector<std::uint64_t>& ticks) {
+  out << "[";
+  for (std::size_t b = 0; b < kBlocks && !ticks.empty(); ++b) {
+    const auto at = [&](std::size_t i) {
+      return ticks.begin() + static_cast<std::ptrdiff_t>(i * ticks.size() / kBlocks);
+    };
+    out << (b ? ", " : "");
+    write_histogram(out, std::vector<std::uint64_t>(at(b), at(b + 1)));
+  }
+  out << "]";
+}
+
 void write_runs(std::ostream& out, const std::vector<Run>& runs) {
   out << ",\n \"runs\": [";
   for (std::size_t i = 0; i < runs.size(); ++i) {
@@ -631,6 +648,10 @@ void write_runs(std::ostream& out, const std::vector<Run>& runs) {
         << ", \"values_checked\": " << run.values_checked
         << ", \"largest_difference\": " << run.largest_difference << ", \"histogram\": ";
     write_histogram(out, run.ticks);
+    if (run.level) {
+      out << ", \"blocks\": ";
+      write_blocks(out, run.ticks);
+    }
     out << "}";
   }
   out << "\n ]\n}\n";
